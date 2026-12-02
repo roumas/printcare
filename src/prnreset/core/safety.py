@@ -1,0 +1,207 @@
+"""Safety policy.
+
+This module is the reason the project can be shipped to end users. Every
+mutating operation goes through :class:`SafetyPolicy`, which enforces:
+
+* dry-run by default (writes are simulated unless explicitly armed),
+* a verified backup must exist for the *same device* before any write,
+* unverified community recipes require an extra explicit acknowledgement,
+* an audit trail is recorded for every decision.
+
+The policy object is intentionally boring and synchronous: it must be trivially
+auditable by a reviewer.
+"""
+
+from __future__ import annotations
+
+import enum
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from prnreset.core.audit import AuditLog
+from prnreset.core.models import PrinterManifest
+
+
+class RiskLevel(enum.IntEnum):
+    """Ordered severity. Higher means more dangerous."""
+
+    NONE = 0
+    LOW = 1
+    MEDIUM = 2
+    HIGH = 3
+    CRITICAL = 4
+
+
+class SafetyError(RuntimeError):
+    """Raised when an operation is refused by the policy."""
+
+    def __init__(self, message: str, *, code: str = "refused") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class Confirmation(Protocol):
+    """UI callback used to ask the operator to approve a risky step."""
+
+    def __call__(self, *, title: str, body: str, risk: RiskLevel) -> bool: ...
+
+
+@dataclass(frozen=True)
+class WriteRequest:
+    """Describes one pending mutation."""
+
+    manifest: PrinterManifest
+    counter_ids: tuple[str, ...]
+    device_key: str
+    target_description: str
+    has_backup: bool
+    recipe_verified: bool
+    physical_part_replaced: bool = False
+    on_leased_or_shared_device: bool = False
+
+
+@dataclass
+class SafetyPolicy:
+    """Mutable arming state of the application."""
+
+    dry_run: bool = True
+    require_backup: bool = True
+    require_confirmation: bool = True
+    allow_unverified_recipes: bool = False
+    confirmation: Confirmation | None = None
+    audit: AuditLog | None = None
+    _armed_for: str | None = field(default=None, init=False, repr=False)
+
+    # ------------------------------------------------------------------ risk
+
+    def assess(self, request: WriteRequest) -> RiskLevel:
+        """Compute the risk of a write request."""
+        if not request.manifest.counters:
+            return RiskLevel.NONE
+
+        risk = RiskLevel.LOW
+
+        # Writing a counter without having replaced the physical part is the
+        # classic way to destroy an inkjet: the printer keeps printing until
+        # the ink overflows the absorber.
+        if not request.physical_part_replaced and any(
+            c.kind.value in ("eeprom", "flash") for c in request.manifest.counters
+        ):
+            risk = max(risk, RiskLevel.HIGH)
+
+        if not request.recipe_verified:
+            risk = max(risk, RiskLevel.MEDIUM)
+
+        if request.on_leased_or_shared_device:
+            risk = max(risk, RiskLevel.HIGH)
+
+        if not request.has_backup:
+            risk = max(risk, RiskLevel.CRITICAL)
+
+        return risk
+
+    # --------------------------------------------------------------- guards
+
+    def check_write(self, request: WriteRequest) -> RiskLevel:
+        """Validate a write request or raise :class:`SafetyError`."""
+        if not request.counter_ids:
+            raise SafetyError("no counter selected", code="empty_selection")
+
+        unknown = [cid for cid in request.counter_ids if request.manifest.counter(cid) is None]
+        if unknown:
+            raise SafetyError(f"unknown counter(s): {', '.join(unknown)}", code="unknown_counter")
+
+        not_writable = [
+            cid
+            for cid in request.counter_ids
+            if not ((counter := request.manifest.counter(cid)) is not None and counter.writable)
+        ]
+        if not_writable:
+            raise SafetyError(
+                f"counter(s) not writable: {', '.join(not_writable)}", code="not_writable"
+            )
+
+        if self.require_backup and not request.has_backup:
+            raise SafetyError(
+                "a verified backup of this device is required before writing",
+                code="backup_required",
+            )
+
+        if not request.recipe_verified and not self.allow_unverified_recipes:
+            raise SafetyError(
+                "this recipe is not verified by the community; enable "
+                "'allow unverified recipes' to proceed at your own risk",
+                code="unverified_recipe",
+            )
+
+        risk = self.assess(request)
+        if risk >= RiskLevel.HIGH and not request.physical_part_replaced:
+            raise SafetyError(
+                "high-risk operation refused: the physical consumable (pad/tank/kit) "
+                "must be replaced first",
+                code="physical_part_required",
+            )
+
+        if self.require_confirmation:
+            if self.confirmation is None:
+                raise SafetyError("no confirmation handler configured", code="no_confirmation")
+            body = self._render_body(request, risk)
+            approved = self.confirmation(title="Confirm maintenance write", body=body, risk=risk)
+            if not approved:
+                raise SafetyError("operation declined by the operator", code="declined")
+
+        self._audit(request, risk, "approved")
+        return risk
+
+    def _render_body(self, request: WriteRequest, risk: RiskLevel) -> str:
+        lines = [
+            f"Model: {request.manifest.display_name}",
+            f"Target: {request.target_description}",
+            f"Counters: {', '.join(request.counter_ids)}",
+            f"Risk: {risk.name}",
+            "",
+            "The printer will be reset to its factory counter values.",
+            "This does NOT replace the physical pad, tank or maintenance kit.",
+            "Continuing without replacing the part can permanently damage the printer.",
+        ]
+        return "\n".join(lines)
+
+    def _audit(self, request: WriteRequest, risk: RiskLevel, outcome: str) -> None:
+        if self.audit is None:
+            return
+        self.audit.record(
+            action="write_check",
+            outcome=outcome,
+            device_key=request.device_key,
+            manifest_id=request.manifest.id,
+            details={
+                "counters": list(request.counter_ids),
+                "risk": risk.name,
+                "dry_run": self.dry_run,
+                "verified_recipe": request.recipe_verified,
+                "physical_part_replaced": request.physical_part_replaced,
+            },
+        )
+
+    # -------------------------------------------------------------- arming
+
+    def arm(self, device_key: str) -> None:
+        """Arm live-write mode for one specific device.
+
+        Arming is scoped: connecting to another printer disarms it. This avoids
+        the "I forgot dry-run was on" and "I armed it for a different machine"
+        classes of accidents.
+        """
+        self._armed_for = device_key
+        self.dry_run = False
+
+    def disarm(self) -> None:
+        self._armed_for = None
+        self.dry_run = True
+
+    def is_armed_for(self, device_key: str) -> bool:
+        return self._armed_for == device_key and not self.dry_run
+
+    def require_armed(self, device_key: str) -> None:
+        if not self.is_armed_for(device_key):
+            raise SafetyError("live write mode is not armed for this device", code="not_armed")

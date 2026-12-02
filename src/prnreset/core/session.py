@@ -1,0 +1,160 @@
+"""Session orchestration.
+
+A :class:`PrinterSession` ties together: a manifest, a driver, a transport and
+the safety policy. It is the object the GUI and the CLI both drive, and it is
+the only place where a write can happen.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from dataclasses import dataclass, field
+from typing import Any
+
+from prnreset.core.backup import Backup
+from prnreset.core.codec import decode_value
+from prnreset.core.discovery import DiscoveredDevice
+from prnreset.core.driver import CounterReading, DetectionResult, Driver, WriteOutcome
+from prnreset.core.http import HttpTransport
+from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
+from prnreset.core.safety import SafetyPolicy
+from prnreset.core.tcp import TcpTransport
+from prnreset.core.transport import Transport, TransportError
+from prnreset.core.usb import UsbTransport
+
+__all__ = ["PrinterSession", "build_transport"]
+
+
+def build_transport(
+    device: DiscoveredDevice,
+    manifest: PrinterManifest,
+) -> Transport:
+    """Create the transport matching a discovered device."""
+    if device.kind == "usb":
+        vid_text, _, pid_text = device.identifier.partition(":")
+        vid = int(vid_text, 16)
+        pid = int(pid_text, 16) if pid_text else None
+        interface = manifest.usb.interface if manifest.usb else 0
+        return UsbTransport(vid, pid, interface=interface)
+    if device.kind == "tcp":
+        host, _, port_text = device.identifier.partition(":")
+        port = int(port_text) if port_text else manifest.network.pjl_port
+        return TcpTransport(host, port)
+    if device.kind == "http":
+        base = device.extra.get("base_url") or device.identifier
+        return HttpTransport(base)
+    raise TransportError(f"unsupported device kind: {device.kind!r}")
+
+
+@dataclass
+class PrinterSession:
+    """Live session with one printer."""
+
+    device: DiscoveredDevice
+    manifest: PrinterManifest
+    driver: Driver
+    transport: Transport
+    policy: SafetyPolicy
+    detection: DetectionResult | None = None
+    readings: list[CounterReading] = field(default_factory=list)
+    backup: Backup | None = None
+
+    # ------------------------------------------------------------ lifecycle
+
+    def connect(self) -> DetectionResult:
+        """Open the transport and identify the printer."""
+        self.transport.open()
+        self.detection = self.driver.detect(self.transport)
+        return self.detection
+
+    def close(self) -> None:
+        with contextlib.suppress(Exception):
+            self.transport.close()
+
+    def __enter__(self) -> PrinterSession:
+        self.connect()
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    # --------------------------------------------------------------- reads
+
+    def refresh_counters(self) -> list[CounterReading]:
+        """Read every counter of the manifest."""
+        self.readings = self.driver.read_counters(self.transport)
+        return self.readings
+
+    def reading(self, counter_id: str) -> CounterReading | None:
+        for item in self.readings:
+            if item.counter_id == counter_id:
+                return item
+        return None
+
+    # -------------------------------------------------------------- backup
+
+    def take_backup(self, tool_version: str = "0.1.0") -> Backup:
+        """Capture the raw maintenance storage of the printer."""
+        self.backup = self.driver.backup(self.transport, tool_version=tool_version)
+        if self.policy.audit:
+            self.policy.audit.record(
+                action="backup",
+                outcome="ok",
+                device_key=self.device.device_key,
+                manifest_id=self.manifest.id,
+                details={"size": len(self.backup.payload)},
+            )
+        return self.backup
+
+    def has_verified_backup(self) -> bool:
+        return self.backup is not None and self.backup.verify()
+
+    # -------------------------------------------------------------- writes
+
+    def write_counter(
+        self,
+        counter_id: str,
+        *,
+        physical_part_replaced: bool = False,
+        on_leased_or_shared_device: bool = False,
+    ) -> WriteOutcome:
+        """Reset one counter, going through the safety policy."""
+        counter = self.manifest.counter(counter_id)
+        if counter is None:
+            raise TransportError(f"unknown counter: {counter_id}")
+
+        if counter.kind in (CounterKind.EEPROM, CounterKind.FLASH) and (
+            self.backup is None or not self.backup.verify()
+        ):
+            # A backup is mandatory before touching raw storage.
+            self.take_backup()
+
+        return self.driver.write_counter(
+            self.transport,
+            counter,
+            policy=self.policy,
+            device_key=self.device.device_key,
+            target_description=self.device.description,
+            physical_part_replaced=physical_part_replaced,
+            on_leased_or_shared_device=on_leased_or_shared_device,
+            backup=self.backup,
+        )
+
+    # -------------------------------------------------------------- helpers
+
+    def counter_specs(self) -> list[CounterSpec]:
+        return list(self.manifest.counters)
+
+    def decoded_storage_values(self, payload: bytes) -> dict[str, Any]:
+        """Decode every byte counter from a raw payload."""
+        values: dict[str, Any] = {}
+        for counter in self.manifest.counters:
+            if counter.kind not in (CounterKind.EEPROM, CounterKind.FLASH):
+                continue
+            if counter.offset is None:
+                continue
+            try:
+                values[counter.id] = decode_value(payload, counter.offset, counter.encoding)
+            except ValueError as exc:
+                values[counter.id] = f"<unreadable: {exc}>"
+        return values

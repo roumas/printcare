@@ -1,0 +1,72 @@
+id: kyocera.ecosys-m2040dn
+brand: kyocera
+model: "ECOSYS M2040dn"
+display_name: "Kyocera ECOSYS M2040dn"
+aliases:
+  - "m2040dn"
+  - "M2040dn series"
+usb:
+  vid: "0x04C4"
+  pids:
+    - "0x0105"
+  interface: 0
+network:
+  snmp_community: "public"
+  pjl_port: 9100
+  web_port: 80
+service_mode:
+  required: false
+  steps: []
+  detect:
+    fr: "Aucune procédure spécifique : les compteurs sont lisibles en SNMP."
+    en: "No special procedure: counters are readable over SNMP."
+counters:
+  - id: toner_level
+    label:
+      fr: "Niveau de toner noir"
+      en: "Black toner level"
+    kind: snmp
+    oid: "1.3.6.1.2.1.43.10.2.1.4.1.2.1"
+    scale: -1
+    description:
+      fr: "Printer MIB, prtMarkerSuppliesLevel. Valeur négative = pourcentage restant."
+      en: "Printer MIB, prtMarkerSuppliesLevel. Negative value = remaining percentage."
+  - id: toner_max_capacity
+    label:
+      fr: "Capacité maximale du toner"
+      en: "Toner maximum capacity"
+    kind: snmp
+    oid: "1.3.6.1.2.1.43.10.2.1.4.1.3.1"
+    description:
+      fr: "Printer MIB, prtMarkerSuppliesMaxCapacity."
+      en: "Printer MIB, prtMarkerSuppliesMaxCapacity."
+  - id: drum_remaining
+    label:
+      fr: "Durée de vie du tambour restante (%)"
+      en: "Drum life remaining (%)"
+    kind: snmp
+    oid: "1.3.6.1.2.1.43.10.2.1.4.1.2.4"
+    description:
+      fr: "Printer MIB, marqueur 4 (tambour). La valeur est négative."
+      en: "Printer MIB, marker 4 (drum). Value is negative."
+  - id: waste_toner_level
+    label:
+      fr: "Niveau du bac de toner usagé"
+      en: "Waste toner box level"
+    kind: snmp
+    oid: "1.3.6.1.2.1.43.10.2.1.4.1.2.3"
+    description:
+      fr: "Printer MIB, marqueur 3 (bac de récupération)."
+      en: "Printer MIB, marker 3 (waste box)."
+protocol:
+  pjl: true
+  escp: false
+  read_strategy: none
+  write_strategy: none
+  notes:
+    - fr: "Compteurs en lecture seule via SNMP. La réinitialisation passe par les pages de maintenance du fabricant."
+      en: "Read-only counters over SNMP. Reset is done through the vendor maintenance pages."
+    - fr: "Le community string SNMP par défaut est « public » ; modifiez-le dans le manifeste si nécessaire."
+      en: "The default SNMP community string is « public »; change it in the manifest if needed."
+verified: true
+last_reviewed: "2026-12-03"

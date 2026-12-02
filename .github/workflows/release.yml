@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[gui,dev]" pyinstaller
+
+      - name: Run the tests
+        run: pytest
+
+      - name: Build the executables
+        run: .\scripts\build.ps1
+
+      - name: Create the archive
+        run: |
+          Compress-Archive -Path .\dist\prn-reset-hub-gui -DestinationPath prn-reset-hub-gui-${{ github.ref_name }}.zip
+          Compress-Archive -Path .\dist\prn-reset-hub -DestinationPath prn-reset-hub-cli-${{ github.ref_name }}.zip
+
+      - name: Create the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            prn-reset-hub-gui-${{ github.ref_name }}.zip
+            prn-reset-hub-cli-${{ github.ref_name }}.zip
+          generate_release_notes: true

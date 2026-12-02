@@ -1,0 +1,84 @@
+id: epson.et-2750
+brand: epson
+model: "ET-2750"
+display_name: "Epson EcoTank ET-2750"
+aliases:
+  - "et2750"
+  - "et-2750 series"
+  - "L3250"
+usb:
+  vid: "0x04B8"
+  pids:
+    - "0x0106"
+    - "0x0113"
+    - "0x0115"
+  interface: 0
+network:
+  snmp_community: "public"
+  pjl_port: 9100
+service_mode:
+  required: true
+  steps:
+    - fr: "Éteignez l'imprimante et débranchez le câble USB."
+      en: "Turn the printer off and unplug the USB cable."
+    - fr: "Maintenez le bouton « Alimentation » enfoncé."
+      en: "Press and hold the « Power » button."
+    - fr: "Sans relâcher, appuyez sur le bouton « Arrêt » et comptez 5 secondes."
+      en: "Without releasing it, press the « Stop » button and count 5 seconds."
+    - fr: "Relâchez les deux boutons en même temps."
+      en: "Release both buttons at the same time."
+    - fr: "Rebranchez le câble USB."
+      en: "Reconnect the USB cable."
+  enter_commands:
+    - "HEX:1b 40"
+  detect:
+    fr: "La LED alimentation clignote orange."
+    en: "The power LED blinks orange."
+notes:
+  - fr: "L'offset du compteur de pages usagées est à confirmer pour chaque firmware."
+    en: "The used-pages counter offset must be confirmed for each firmware."
+counters:
+  - id: waste_ink_pages
+    label:
+      fr: "Pages depuis le remplacement du tampon"
+      en: "Pages since pad replacement"
+    kind: eeprom
+    offset: 280
+    encoding: uint32_be
+    read_strategy: eeprom_dump
+    write_strategy: eeprom_patch
+    threshold: 19000
+    writable: true
+    write_offset: 280
+    write_value: 0
+    description:
+      fr: "Compteur principal d'encre usagée. À zéro après le changement du tampon absorbeur."
+      en: "Main waste-ink counter. Zeroed after replacing the absorber pad."
+  - id: total_pages
+    label:
+      fr: "Pages imprimées au total"
+      en: "Total pages printed"
+    kind: eeprom
+    offset: 276
+    encoding: uint32_be
+    read_strategy: eeprom_dump
+    write_strategy: none
+    description:
+      fr: "Compteur de pages cumulé depuis la sortie d'usine."
+      en: "Cumulative page count since factory."
+protocol:
+  pjl: true
+  escp: false
+  read_strategy: eeprom_dump
+  write_strategy: eeprom_patch
+  eeprom_access: "Commande propriétaire Epson, à capturer avec l'outil de service."
+  notes:
+    - fr: "Aucun dump EEPROM implémenté pour ce modèle : la lecture passe par le module Epson."
+      en: "No EEPROM dump implemented for this model: reading goes through the Epson module."
+    - fr: "L'offset du compteur varie selon le firmware : vérifiez avant d'écrire."
+      en: "The counter offset varies by firmware: verify before writing."
+verified: false
+firmware_known_good:
+  - "1.04"
+  - "1.05"
+last_reviewed: "2026-12-03"

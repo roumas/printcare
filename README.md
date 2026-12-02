@@ -1,0 +1,206 @@
+# prn-reset-hub
+
+**Unified maintenance-counter service for printers.**
+
+Most open-source "printer counter reset" projects are one Python script per
+brand, mostly in English, with no backup, no verification and no UI. This
+project aims to be the opposite: **one interface**, **one manifest format**,
+**one safety model**, and a community knowledge base that survives firmware
+updates.
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  Détection  →  Compteurs  →  Procédures  →  Sauvegardes      │
+│      ↓            ↓             ↓              ↓             │
+│  USB / TCP / SNMP / HTTP   manifests   guided steps   backups │
+└──────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## What it does
+
+- **Detect** printers over USB, and over the network (TCP/9100 + PJL, SNMP).
+- **Identify** them via `@PJL INFO ID`, USB VID/PID and vendor strings.
+- **Read** maintenance counters: waste-ink pages, total pages, toner level,
+  drum life, waste-box level, developer unit, fuser.
+- **Explain** how each manufacturer expects the machine to be controlled:
+  service-mode entry procedure, LED states, vendor protocol notes, known-good
+  firmware versions.
+- **Back up** the raw maintenance storage before any write, and **diff** two
+  backups byte by byte.
+- **Reset** counters, with read-back verification, a mandatory backup and an
+  append-only audit log.
+
+## Design principles
+
+### 1. The manifest is the source of truth
+
+Adding a printer model should be a YAML file, not a code change.
+
+```yaml
+id: epson.et-2750
+brand: epson
+model: "ET-2750"
+display_name: "Epson EcoTank ET-2750"
+usb:
+  vid: "0x04B8"
+  pids: ["0x0106", "0x0113"]
+service_mode:
+  required: true
+  steps:
+    - fr: "Maintenez le bouton « Alimentation » et appuyez sur « Arrêt » pendant 5 secondes."
+    - en: "Hold the « Power » button and press « Stop » for 5 seconds."
+counters:
+  - id: waste_ink_pages
+    label: { fr: "Pages depuis le remplacement du tampon", en: "Pages since pad replacement" }
+    kind: eeprom
+    offset: 280
+    encoding: uint32_be
+    threshold: 19000
+    writable: true
+    write_offset: 280
+    write_value: 0
+verified: false
+```
+
+Counter descriptions are localized in the manifest, so the French and English
+interfaces describe the exact same thing.
+
+### 2. Safety is the default, not a setting
+
+- Writes are **simulated** until live mode is explicitly armed.
+- Arming is **scoped to one device**: connecting to another printer disarms it.
+- A **verified backup is mandatory** before any write.
+- Refusing to write a byte counter unless the **physical consumable has been
+  replaced** (this is the single most common way to destroy an inkjet).
+- **Leased or page-billed devices** are flagged: manipulating their counters
+  can breach a service contract.
+- Every decision is written to an **append-only JSONL audit log**.
+
+### 3. Never claim more than you know
+
+A manifest carries a `verified: false` flag. Unverified recipes are refused
+unless the user explicitly enables them. When a protocol has not been
+captured yet, the driver says so instead of writing blindly.
+
+### 4. Multi-language from day one
+
+Translations are plain JSON files (`resources/i18n/fr.json`, `en.json`) with no
+code generation, so the CLI and the GUI share the exact same strings.
+
+---
+
+## Installation
+
+```powershell
+git clone https://github.com/OWNER/prn-reset-hub.git
+cd prn-reset-hub
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[gui,dev]"
+```
+
+Then:
+
+```powershell
+prnreset-gui      # desktop interface
+prnreset doctor   # diagnose USB backend, drivers, permissions
+```
+
+### Windows USB driver
+
+Raw USB access to a printer interface requires **WinUSB** (or libusbK) instead
+of the default print driver. Without it, access is denied even as
+Administrator. `prnreset doctor` prints the exact steps, and
+`scripts\install_usb_driver.ps1` automates it.
+
+---
+
+## Command line
+
+```powershell
+prnreset models                                  # list supported models
+prnreset show et-2750                           # full manifest of a model
+prnreset detect --network 192.168.1.0/24        # find printers
+prnreset read   --device usb:04b8:0106          # read counters
+prnreset backup --device usb:04b8:0106          # capture a backup
+prnreset reset waste_ink_pages --device usb:04b8:0106             # dry-run
+prnreset reset waste_ink_pages --device usb:04b8:0106 --live \
+        --physical-replaced                      # real write
+prnreset backups --compare a.prnbak b.prnbak    # byte-level diff
+prnreset capture --target 04b8:0106             # record a raw exchange
+```
+
+`prnreset capture` is the contribution tool: it records what actually goes over
+the wire, which is the missing piece needed to turn a manifest from
+*unverified* to *verified*.
+
+---
+
+## Project layout
+
+```
+src/prnreset/
+├── core/
+│   ├── models.py      manifest schema (strict, pydantic)
+│   ├── manifest.py    loader, registry, fuzzy matching, community DB
+│   ├── codec.py       byte encode/decode, masked writes
+│   ├── safety.py      the safety policy
+│   ├── backup.py      snapshot format, diff, restore
+│   ├── audit.py       append-only audit trail
+│   ├── session.py     manifest + driver + transport + policy
+│   ├── transport.py   the Transport interface
+│   ├── usb.py         PyUSB transport + Windows driver guidance
+│   ├── tcp.py         raw TCP (port 9100)
+│   ├── http.py        embedded web interface
+│   ├── snmp.py        SNMP v2c client, no external dependency
+│   ├── pjl.py         PJL command builder and parser
+│   ├── escp.py        ESC/P command notation
+│   └── drivers/       one module per brand
+├── ui/                PySide6 desktop application
+├── resources/
+│   ├── manifests/     the model database (YAML)
+│   ├── i18n/          fr.json, en.json
+│   └── style.qss
+└── cli.py
+```
+
+---
+
+## Contributing a printer model
+
+1. Run `prnreset capture --target <VID:PID>` while the vendor utility talks to
+   the printer.
+2. Write a manifest in `src/prnreset/resources/manifests/<brand>/<model>.yaml`.
+3. Set `verified: false` until someone else confirms it on their hardware.
+4. Open a PR including the capture file and the manifest.
+
+See `docs/adding-a-model.md` and `docs/reverse-engineering.md`.
+
+---
+
+## Legal scope
+
+This tool is for **repairing equipment you own or are authorised to maintain**.
+
+- Resetting a counter without replacing the physical part can permanently
+  damage the printer.
+- Manipulating counters on leased or page-billed devices can breach a service
+  contract or constitute billing fraud.
+- Bypassing vendor access controls may be illegal in your jurisdiction.
+- Printing and service agreements in the EU are strengthened by Directive
+  2019/771 (right to repair).
+
+In France, the relevant criminal provisions are articles 323-1 to 323-7 of
+the Code pénal (unauthorised access to information systems) and the data
+protection rules of the RGPD / CNIL.
+
+The project ships with safety rails precisely because the line between
+"repair" and "fraud" is the user's responsibility, not the tool's.
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).

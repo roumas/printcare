@@ -1,0 +1,130 @@
+/* prn-reset-hub — application stylesheet */
+
+QMainWindow {
+    background-color: #f5f6f8;
+}
+
+QWidget {
+    font-family: "Segoe UI", "Inter", "Noto Sans", sans-serif;
+    font-size: 10pt;
+    color: #1c1e21;
+}
+
+QListWidget#navList {
+    background-color: #2b3040;
+    color: #e8eaf0;
+    padding: 8px 4px;
+}
+
+QListWidget#navList::item {
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin: 2px 6px;
+}
+
+QListWidget#navList::item:selected {
+    background-color: #3d7eff;
+    color: #ffffff;
+}
+
+QLabel#pageTitle {
+    font-size: 17pt;
+    font-weight: 700;
+}
+
+QLabel#pageSubtitle {
+    color: #5a6068;
+}
+
+QLabel#procedureModelTitle {
+    font-size: 14pt;
+    font-weight: 700;
+}
+
+QFrame#stepCard {
+    background-color: #ffffff;
+    border: 1px solid #dfe3e8;
+    border-radius: 8px;
+}
+
+QLabel#stepTitle {
+    font-weight: 700;
+    font-size: 11pt;
+}
+
+QLabel#stepHint {
+    color: #b26a00;
+    background-color: #fff6e6;
+    border-radius: 4px;
+    padding: 6px 8px;
+}
+
+QListWidget#stepList {
+    border: none;
+    background: transparent;
+}
+
+QListWidget#stepList::item {
+    padding: 3px 0;
+}
+
+QPushButton {
+    padding: 7px 16px;
+    border-radius: 6px;
+    border: 1px solid #c8ced6;
+    background-color: #ffffff;
+}
+
+QPushButton:hover {
+    background-color: #eef2f8;
+}
+
+QPushButton#resetButton {
+    background-color: #fff1f1;
+    border-color: #e8a0a0;
+    color: #a02020;
+}
+
+QPushButton#resetButton:hover {
+    background-color: #ffe0e0;
+}
+
+QTableWidget {
+    background-color: #ffffff;
+    border: 1px solid #dfe3e8;
+    border-radius: 6px;
+    gridline-color: #eceff3;
+}
+
+QHeaderView::section {
+    background-color: #eef1f5;
+    padding: 6px;
+    border: none;
+    border-right: 1px solid #dfe3e8;
+    border-bottom: 1px solid #dfe3e8;
+    font-weight: 600;
+}
+
+QTextEdit#modelDetails {
+    background-color: #ffffff;
+    border: 1px solid #dfe3e8;
+    border-radius: 6px;
+}
+
+QComboBox {
+    padding: 5px 10px;
+    border: 1px solid #c8ced6;
+    border-radius: 6px;
+    background-color: #ffffff;
+}
+
+QLineEdit {
+    padding: 5px 10px;
+    border: 1px solid #c8ced6;
+    border-radius: 6px;
+    background-color: #ffffff;
+}
+
+QStatusBar {
+    background-color: #e9ecf1;
+}

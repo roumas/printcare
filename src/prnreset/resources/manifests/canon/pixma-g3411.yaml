@@ -1,0 +1,76 @@
+id: canon.pixma-g3411
+brand: canon
+model: "PIXMA G3411"
+display_name: "Canon PIXMA G3411"
+aliases:
+  - "g3411"
+  - "G3411 series"
+usb:
+  vid: "0x04A9"
+  pids:
+    - "0x0092"
+    - "0x0093"
+    - "0x0094"
+  interface: 0
+network:
+  snmp_community: "public"
+  pjl_port: 9100
+service_mode:
+  required: true
+  steps:
+    - fr: "Allumez l'imprimante et attendez qu'elle soit prête."
+      en: "Turn the printer on and wait until it is ready."
+    - fr: "Appuyez sur le bouton « Stop » (ou « Orange ») et maintenez-le enfoncé."
+      en: "Press and hold the « Stop » (or « Orange ») button."
+    - fr: "Sans relâcher, maintenez le bouton « Power » pendant 5 secondes."
+      en: "Without releasing it, hold the « Power » button for 5 seconds."
+    - fr: "Relâchez les deux boutons en même temps."
+      en: "Release both buttons at the same time."
+  enter_commands:
+    - "HEX:1b 40"
+  detect:
+    fr: "La LED « Stop » clignote en orange."
+    en: "The « Stop » LED blinks orange."
+notes:
+  - fr: "Le protocole du Service Tool n'est pas documenté. Utilisez l'outil Canon officiel pour explorer, puis documentez la capture."
+    en: "The Service Tool protocol is undocumented. Use the official Canon tool to explore, then document the capture."
+counters:
+  - id: waste_ink_pages
+    label:
+      fr: "Pages depuis le remplacement du tampon"
+      en: "Pages since pad replacement"
+    kind: eeprom
+    offset: 0
+    encoding: uint32_be
+    read_strategy: eeprom_dump
+    write_strategy: eeprom_patch
+    threshold: 20000
+    writable: true
+    write_offset: 0
+    write_value: 0
+    description:
+      fr: "Compteur d'encre usagée (PAD). L'offset exact dépend du modèle et du firmware."
+      en: "Waste ink (PAD) counter. The exact offset depends on model and firmware."
+  - id: ink_remaining
+    label:
+      fr: "Encre restante (niveau)"
+      en: "Remaining ink level"
+    kind: pjl
+    pjl_command: "@PJL INFO STATUS"
+    pjl_extract: "INK[ _]([0-9]+)"
+    description:
+      fr: "Niveau d'encre estimé par le firmware."
+      en: "Firmware-estimated ink level."
+protocol:
+  pjl: true
+  escp: false
+  read_strategy: eeprom_dump
+  write_strategy: eeprom_patch
+  eeprom_access: "Protocole propriétaire Canon (Service Tool), non documenté."
+  notes:
+    - fr: "Le protocole du Service Tool n'est pas documenté. Utilisez l'outil Canon officiel pour explorer, puis documentez la capture."
+      en: "The Service Tool protocol is undocumented. Use the official Canon tool to explore, then document the capture."
+    - fr: "L'offset du compteur de tampon dépend du modèle et du firmware."
+      en: "The pad counter offset depends on the model and the firmware."
+verified: false
+last_reviewed: "2026-12-03"

@@ -1,0 +1,185 @@
+"""Main window: a stacked page per workflow step.
+
+Layout
+------
+* Left sidebar: navigation between the workflow steps.
+* Top bar: safety state (dry-run / live) and the selected device.
+* Center: the current page.
+
+The safety state is always visible. There is no way to be "somewhere else" in
+the app and not know whether writes are armed.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QStackedWidget,
+    QStatusBar,
+    QVBoxLayout,
+    QWidget,
+)
+
+from prnreset.core import i18n
+from prnreset.core.audit import AuditLog
+from prnreset.core.manifest import Registry, build_registry
+from prnreset.core.safety import RiskLevel, SafetyPolicy
+from prnreset.ui.pages.backups_page import BackupsPage
+from prnreset.ui.pages.detect_page import DetectPage
+from prnreset.ui.pages.model_page import ModelsPage
+from prnreset.ui.pages.procedure_page import ProcedurePage
+from prnreset.ui.pages.read_page import ReadPage
+from prnreset.ui.widgets.safety_banner import SafetyBanner
+
+__all__ = ["MainWindow"]
+
+
+class MainWindow(QMainWindow):
+    """Application shell."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle(i18n.t("app.title"))
+        self.resize(1180, 780)
+
+        self.registry: Registry = build_registry()
+        self.policy = SafetyPolicy(audit=AuditLog())
+        self.policy.confirmation = self._confirm_write
+
+        self._build_ui()
+        self._build_menu()
+        self._show_page(0)
+        self._update_safety_banner()
+
+    # ------------------------------------------------------------------ UI
+
+    def _build_ui(self) -> None:
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self.safety_banner = SafetyBanner(self.policy)
+        layout.addWidget(self.safety_banner)
+
+        body = QWidget()
+        body_layout = QHBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(0)
+
+        self.nav = QListWidget()
+        self.nav.setFixedWidth(220)
+        self.nav.setFrameShape(QListWidget.NoFrame)
+        self.nav.setSpacing(2)
+        for key in ("nav.detect", "nav.read", "nav.procedure", "nav.backups", "nav.models"):
+            item = QListWidgetItem(i18n.t(key))
+            self.nav.addItem(item)
+        self.nav.currentRowChanged.connect(self._show_page)
+        body_layout.addWidget(self.nav)
+
+        self.stack = QStackedWidget()
+
+        self.detect_page = DetectPage(self)
+        self.read_page = ReadPage(self)
+        self.procedure_page = ProcedurePage(self)
+        self.backups_page = BackupsPage(self)
+        self.models_page = ModelsPage(self)
+
+        for page in (
+            self.detect_page,
+            self.read_page,
+            self.procedure_page,
+            self.backups_page,
+            self.models_page,
+        ):
+            self.stack.addWidget(page)
+
+        body_layout.addWidget(self.stack, 1)
+        layout.addWidget(body, 1)
+
+        self.setCentralWidget(central)
+
+        self.status = QStatusBar()
+        self.setStatusBar(self.status)
+        self.status.showMessage(i18n.t("status.ready"))
+
+        if self.registry.report.errors:
+            count = len(self.registry.report.errors)
+            self.status.showMessage(i18n.t("status.manifest_errors", count=count))
+            for path, message in self.registry.report.errors:
+                self.statusBar().showMessage(f"{path}: {message}", 8000)
+
+    def _build_menu(self) -> None:
+        file_menu = self.menuBar().addMenu(i18n.t("menu.file"))
+        quit_action = QAction(i18n.t("menu.quit"), self)
+        quit_action.triggered.connect(self.close)
+        file_menu.addAction(quit_action)
+
+        tools_menu = self.menuBar().addMenu(i18n.t("menu.tools"))
+        refresh_action = QAction(i18n.t("menu.refresh"), self)
+        refresh_action.triggered.connect(self.refresh_all)
+        tools_menu.addAction(refresh_action)
+
+        help_menu = self.menuBar().addMenu(i18n.t("menu.help"))
+        about_action = QAction(i18n.t("menu.about"), self)
+        about_action.triggered.connect(self._show_about)
+        help_menu.addAction(about_action)
+
+    # ------------------------------------------------------------- callbacks
+
+    def _show_about(self) -> None:
+        QMessageBox.about(
+            self,
+            i18n.t("menu.about"),
+            i18n.t(
+                "about.text",
+                version=__import__("prnreset.version", fromlist=["__version__"]).__version__,
+            ),
+        )
+
+    def _confirm_write(self, *, title: str, body: str, risk: RiskLevel) -> bool:
+        """Modal confirmation used by the safety policy."""
+        if risk >= RiskLevel.HIGH:
+            box = QMessageBox(QMessageBox.Critical, title, body, parent=self)
+        else:
+            box = QMessageBox(QMessageBox.Warning, title, body, parent=self)
+        box.setIcon(QMessageBox.Critical if risk >= RiskLevel.HIGH else QMessageBox.Warning)
+        box.setStandardButtons(QMessageBox.Cancel | QMessageBox.Ok)
+        box.button(QMessageBox.Ok).setText(i18n.t("action.continue"))
+        box.button(QMessageBox.Cancel).setText(i18n.t("action.cancel"))
+        box.setDefaultButton(QMessageBox.Cancel)
+        return box.exec() == QMessageBox.Ok
+
+    def _show_page(self, index: int) -> None:
+        self.stack.setCurrentIndex(index)
+        page = self.stack.widget(index)
+        refresh = getattr(page, "refresh", None)
+        if callable(refresh):
+            refresh()
+
+    def refresh_all(self) -> None:
+        self.detect_page.refresh()
+        self.models_page.refresh()
+        self._update_safety_banner()
+
+    def _update_safety_banner(self) -> None:
+        self.safety_banner.refresh()
+        if self.policy.dry_run:
+            self.status.showMessage(i18n.t("status.dry_run"))
+        else:
+            self.status.showMessage(i18n.t("status.live", device=self.policy._armed_for or "?"))
+
+    # ------------------------------------------------------------- accessors
+
+    def select_manifest(self, manifest_id: str) -> None:
+        """Called by the models page when the user picks a model."""
+        self.procedure_page.select_manifest(manifest_id)
+        self.nav.setCurrentRow(2)
+
+    def set_page(self, index: int) -> None:
+        self.nav.setCurrentRow(index)

@@ -1,0 +1,74 @@
+name: Printer model request
+
+description: Request support for a printer model
+labels: ["model request"]
+body:
+  - type: input
+    id: brand
+    attributes:
+      label: Brand
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: "The exact model number, as printed on the label"
+    validations:
+      required: true
+
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: "Found on the printer's status / configuration page"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Printer type
+      options:
+        - Inkjet (ink tank)
+        - Inkjet (cartridge)
+        - Laser monochrome
+        - Laser colour
+        - All-in-one
+    validations:
+      required: true
+
+  - type: dropdown
+    id: counter
+    attributes:
+      label: Which counter are you trying to reset?
+      options:
+        - Waste ink / waste toner
+        - Total page count
+        - Drum / developer unit
+        - Fuser
+        - Maintenance kit
+        - Other
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: access
+    attributes:
+      label: How do you access the maintenance area today?
+      options:
+        - Vendor tool (Epson Adjustment Program, Canon Service Tool, etc.)
+        - Vendor web interface
+        - I do not know
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: |
+        Photos of the panel, the exact error message, the behaviour you
+        observe. No serial numbers please.
