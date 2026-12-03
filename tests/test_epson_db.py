@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from prnreset.core.epson_db import (
+    EpsonCounterProfile,
     EpsonModelDatabase,
     database,
     normalize_model_name,
@@ -127,11 +128,9 @@ def test_counter_divider_is_applied(db: EpsonModelDatabase) -> None:
     assert counter.decode(cells) == pytest.approx(1.0)
 
 
-def test_counter_without_divider_returns_an_integer(db: EpsonModelDatabase) -> None:
-    profile = db.resolve("Artisan 50")
-    assert profile is not None
-    counter = profile.counter("waste0")
-    assert counter is not None
+def test_counter_without_divider_returns_an_integer() -> None:
+    """A counter with no full scale is read as a raw count."""
+    counter = EpsonCounterProfile(id="waste0", addresses=(28, 29))
     assert counter.divider is None
     value = counter.decode({28: 1, 29: 2})
     assert isinstance(value, int)

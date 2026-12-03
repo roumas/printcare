@@ -139,6 +139,7 @@ class FakeEpsonPrinter(Transport):
         model: str = "ET-2750",
         refuse_writes: bool = False,
         lie_on_write: bool = False,
+        refuse_addresses: set[int] | None = None,
     ) -> None:
         self.cells = dict(cells or {})
         self.read_key = read_key
@@ -146,6 +147,8 @@ class FakeEpsonPrinter(Transport):
         self.model = model
         self.refuse_writes = refuse_writes
         self.lie_on_write = lie_on_write
+        #: The writes to those cells are acknowledged but not applied.
+        self.refuse_addresses = set(refuse_addresses or ())
         self.writes: list[tuple[int, int]] = []
         self.reads: list[int] = []
         self._answer = b""
@@ -208,6 +211,10 @@ class FakeEpsonPrinter(Transport):
                 return
             if self.refuse_writes:
                 # The firmware answers ":OK;" but applies nothing.
+                self._answer = b"@BDC PS\r\n:OK;\r\n"
+                return
+            if address in self.refuse_addresses:
+                # Same lie, but only for that cell.
                 self._answer = b"@BDC PS\r\n:OK;\r\n"
                 return
             value = payload[7]

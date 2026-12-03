@@ -265,3 +265,90 @@ def test_a_manifest_that_disagrees_with_the_database_is_refused() -> None:
 
     with pytest.raises(ProtocolError, match="disagree"):
         driver._require_profile(printer)
+
+
+# ------------------------------------------------------------ the commit step
+
+
+@pytest.fixture
+def l3250():
+    """The L3250 keeps an overflow flag next to its counters."""
+    from prnreset.core.epson_manifest import manifest_from_profile
+
+    profile = database().resolve("L3250")
+    assert profile is not None
+    assert profile.commit == {0x100: 0xFE}
+    return profile, manifest_from_profile(profile)
+
+
+def test_the_commit_step_clears_the_overflow_flag(l3250) -> None:
+    """Zeroing the counters is not enough: the flag has to be cleared."""
+    profile, manifest = l3250
+    driver = get_driver(manifest)
+    printer = FakeEpsonPrinter(
+        cells={address: 0xFF for address in profile.reset} | {0x100: 0x11},
+        read_key=profile.read_key,
+        write_key=profile.write_key,
+        model="L3250",
+    )
+    counter = manifest.counter("main_waste")
+    assert counter is not None
+
+    applied, message = driver._apply_write(printer, counter)
+
+    assert applied, message
+    # Only bit 0 is cleared: the other bits belong to another state.
+    assert printer.cells[0x100] == 0x10
+
+
+def test_the_commit_step_is_skipped_when_the_flag_is_already_clear(l3250) -> None:
+    profile, manifest = l3250
+    driver = get_driver(manifest)
+    printer = FakeEpsonPrinter(
+        cells={address: 0xFF for address in profile.reset} | {0x100: 0x10},
+        read_key=profile.read_key,
+        write_key=profile.write_key,
+        model="L3250",
+    )
+    counter = manifest.counter("main_waste")
+    assert counter is not None
+
+    applied, message = driver._apply_write(printer, counter)
+
+    assert applied, message
+    assert (0x100, 0x10) not in printer.writes
+
+
+def test_the_commit_step_is_verified(l3250) -> None:
+    """:OK; is not proof for the completion write either."""
+    profile, manifest = l3250
+    driver = get_driver(manifest)
+    printer = FakeEpsonPrinter(
+        cells={address: 0xFF for address in profile.reset} | {0x100: 0x11},
+        read_key=profile.read_key,
+        write_key=profile.write_key,
+        model="L3250",
+        refuse_addresses={0x100},
+    )
+    counter = manifest.counter("main_waste")
+    assert counter is not None
+
+    applied, message = driver._apply_write(printer, counter)
+
+    assert applied is False
+    assert "completion write" in message
+
+
+def test_a_model_without_a_commit_step_does_not_touch_the_flag(driver, manifest) -> None:
+    """The ET-2750 needs no completion step."""
+    profile = database().resolve("ET-2750")
+    assert profile is not None
+    assert profile.commit == {}
+    printer = FakeEpsonPrinter(cells={address: 0xFF for address in ET2750_RESET})
+    counter = manifest.counter("main_waste")
+    assert counter is not None
+
+    applied, message = driver._apply_write(printer, counter)
+
+    assert applied, message
+    assert 0x100 not in dict(printer.writes)

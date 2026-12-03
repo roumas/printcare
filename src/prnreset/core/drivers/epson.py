@@ -330,7 +330,43 @@ class EpsonDriver(Driver):
         if failures:
             return False, "the write could not be confirmed: " + ", ".join(failures)
 
+        # Some models keep an overflow flag next to the counters. Zeroing
+        # the counters is not enough: the flag has to be cleared as well,
+        # or the printer keeps reporting the pad as full.
+        committed, message = self._apply_commit(transport, profile)
+        if not committed:
+            return False, message
+
         return True, f"{len(written)} cell(s) written and confirmed"
+
+    def _apply_commit(self, transport: Transport, profile: EpsonModelProfile) -> tuple[bool, str]:
+        """Clear the overflow flags that the reset leaves behind.
+
+        The cell is read again after the counters have been written, so
+        that the bits that belong to another state are preserved: only
+        the bits of the mask are cleared. The write is confirmed by
+        reading the cell back, because an acknowledgement is not proof.
+        """
+        for address, mask in sorted(profile.commit.items()):
+            current = self.read_cell(transport, profile, address)
+            value = current & mask
+            if value == current:
+                continue
+            frame = build_frame(
+                CMD_EEPROM,
+                write_payload(profile.read_key, profile.write_key, address, value),
+            )
+            answer = transport.exchange(frame, timeout=CELL_TIMEOUT)
+            if not write_acknowledged(answer):
+                return False, f"the printer refused the completion write at address {address}"
+            actual = self.read_cell(transport, profile, address)
+            if actual != value:
+                return False, (
+                    f"the completion write at address {address} could not be confirmed: "
+                    f"expected {value}, read {actual}"
+                )
+        self._cells = None
+        return True, ""
 
     def restore(self, transport: Transport, backup) -> bool:
         """Write a captured payload back into the printer's EEPROM."""

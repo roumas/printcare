@@ -156,3 +156,35 @@ Include:
 ## Offsets: how to find them
 
 See [reverse-engineering.md](reverse-engineering.md).
+
+## Epson: the YAML manifest is not always needed
+
+Epson has more than one thousand models, and the maintenance parameters of
+each of them — the EEPROM read key, the write key, the cells of the counters
+and the values that reset them — live in a **database**, not in the YAML
+manifests:
+
+- `src/prnreset/resources/db/epson.json` — the primary database, merged and
+  cross-validated upstream;
+- `src/prnreset/resources/db/epson-ezreset.json` — the parameters imported
+  from the `ez-reset` device catalogue.
+
+Both are loaded and merged at runtime, so **a model that is in the database
+already works**: `prnreset show l3150` resolves it, and the interface
+generates a manifest for it on the fly. The YAML manifest is only needed to
+describe what the database cannot: the physical procedure, the labels, the
+warnings, the thresholds.
+
+So, for an Epson model:
+
+| Situation | What to do |
+|---|---|
+| The model is in the database | Nothing. It already works, with generic labels. |
+| The model is in the database but the procedure is unclear | Write the YAML manifest to document it. |
+| The model is in neither database | Add its parameters to the catalogue, then regenerate the database with `tools/build_ezreset_db.py`. |
+| You verified the parameters on your own printer | Correct the database, and say so in the pull request: the two catalogues are compared by `tools/build_ezreset_db.py --verify`. |
+
+The decoding conventions — the order of the cells, the big-endian assembly,
+the full scale, and the `<filter>` element that no upstream implementation
+applies — are written down in
+[research/epson-counter-decoding.md](research/epson-counter-decoding.md).

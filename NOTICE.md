@@ -46,7 +46,11 @@ Contribution:
   opens a USB printer interface through `GUID_DEVINTERFACE_USBPRINT` without
   replacing the driver;
 - the **`EPSON-CTRL` control channel** running over D4
-  (`src/prnreset/core/epson_usb.py`).
+  (`src/prnreset/core/epson_usb.py`);
+- the **device catalogue** `src/ez_reset/devices.xml`, whose per-model service
+  channel, waste-counter cells, reset values and completion masks are
+  redistributed in `src/prnreset/resources/db/epson-ezreset.json` (see
+  section 3).
 
 ### rene-aguirre/pywinusb — BSD-3-Clause
 
@@ -113,6 +117,31 @@ redistributing the derived `models.py` carries EUPL-1.2 obligations. This
 project honours those obligations by releasing the derived database under
 AGPL-3.0-only, which EUPL-1.2 explicitly allows.
 
+### CiRIP/ez-reset — AGPL-3.0 (device catalogue)
+
+- Source: <https://github.com/CiRIP/ez-reset>
+- Upstream file used: `src/ez_reset/devices.xml`
+- Upstream commit used: `13c02c441d147bb01e34b215b5aa824c9f6fa6f1`
+- Copyright (c) 2025–2026 CiRIP
+
+Contribution: the **device catalogue** — the per-model service channel (EEPROM
+read key and write key), the waste-counter cells, the reset values and the
+completion masks — for 1 026 Epson models. Redistributed in
+`src/prnreset/resources/db/epson-ezreset.json`.
+
+The catalogue is parsed by `tools/build_ezreset_db.py`, which follows the
+conventions of the reference generator of `Ircama/epson_print_conf`
+(`parse_devices.py`): the `<entry>` elements of a counter are concatenated,
+the `<max>` element gives the full scale (`max / 100`), and the `<keyword>`
+element is stored one byte above the raw write key.
+
+Two catalogues describe the same printers. The imported one is **merged** with
+the primary database at load time (`src/prnreset/core/epson_db.py`): the
+parameters that decide what gets written — the read key, the write key and the
+reset map — always come from the primary database, and the two agree on them
+for every single model. The counters come from the description that knows the
+most cells and the most full scales.
+
 ### Jesssullivan/canon-megatank-reset — Zlib (code), CC-BY-4.0 (documentation)
 
 - Source: <https://github.com/Jesssullivan/canon-megatank-reset>
@@ -149,8 +178,20 @@ The Epson database is generated, never hand-edited:
 
 ```console
 $ python tools/build_epson_db.py --source path/to/epson-waste-reset/models.py
+$ python tools/build_ezreset_db.py --source path/to/ez-reset/devices.xml
 ```
 
 The script embeds the upstream URLs, licences and commit hashes, and writes
 them into the `_meta.provenance` block of the generated file so that the
 provenance travels with the data.
+
+The two databases can be compared at any time:
+
+```console
+$ python tools/build_ezreset_db.py --verify
+```
+
+The report states, for every model described by both catalogues, whether the
+read key, the write key, the reset map and the counter cells agree. The
+parameters that decide what gets written to the printer agree for **every**
+model.

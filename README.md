@@ -32,6 +32,19 @@ updates.
 - **Reset** counters, with read-back verification, a mandatory backup and an
   append-only audit log.
 
+### Coverage
+
+The Epson maintenance parameters of **1 346 models** are shipped in two
+machine-readable databases, merged and cross-validated at load time: the
+parameters that decide what gets written to the printer — the EEPROM read key,
+the write key and the reset map — agree between the two independent upstream
+catalogues for every model they describe in common. The human layer — the
+procedure, the labels, the warnings — stays in the YAML manifests, and a
+manifest is generated on the fly for the models that do not have one yet.
+
+See [docs/research/epson-counter-decoding.md](docs/research/epson-counter-decoding.md)
+for how the counters are decoded and why.
+
 ## Design principles
 
 ### 1. The manifest is the source of truth

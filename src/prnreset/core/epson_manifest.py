@@ -53,6 +53,22 @@ _LABELS: dict[str, dict[str, str]] = {
         "fr": "Compteur d'encre usagée en mode sans bordure",
         "en": "Borderless waste-ink counter",
     },
+    "third_waste": {
+        "fr": "Compteur d'encre usagée n° 3",
+        "en": "Waste-ink counter n° 3",
+    },
+    "fourth_waste": {
+        "fr": "Compteur d'encre usagée n° 4",
+        "en": "Waste-ink counter n° 4",
+    },
+    "fifth_waste": {
+        "fr": "Compteur d'encre usagée n° 5",
+        "en": "Waste-ink counter n° 5",
+    },
+    "sixth_waste": {
+        "fr": "Compteur d'encre usagée n° 6",
+        "en": "Waste-ink counter n° 6",
+    },
     "color_waste": {
         "fr": "Compteur d'encre usagée couleur",
         "en": "Colour waste-ink counter",
@@ -97,6 +113,9 @@ def _label_for(counter_id: str) -> dict[str, str]:
 def manifest_from_profile(profile: EpsonModelProfile) -> PrinterManifest:
     """Build a manifest from a database profile."""
     counters: list[CounterSpec] = []
+    # A counter is only writable when the database knows what to write:
+    # some models are described for reading only.
+    writable = bool(profile.reset)
     for counter in profile.counters:
         counters.append(
             CounterSpec(
@@ -106,10 +125,10 @@ def manifest_from_profile(profile: EpsonModelProfile) -> PrinterManifest:
                 cells=counter.addresses,
                 encoding=ValueEncoding.UINT8,
                 read_strategy=ReadStrategy.EEPROM_DUMP,
-                write_strategy=WriteStrategy.EEPROM_PATCH,
+                write_strategy=WriteStrategy.EEPROM_PATCH if writable else WriteStrategy.NONE,
                 threshold=100 if counter.divider else None,
-                writable=True,
-                write_offset=min(counter.addresses),
+                writable=writable,
+                write_offset=min(counter.addresses) if writable else None,
                 write_value=0,
                 unit="%" if counter.divider else None,
                 description={
