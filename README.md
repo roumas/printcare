@@ -21,7 +21,9 @@ updates.
 ## What it does
 
 - **Detect** printers over USB, and over the network (TCP/9100 + PJL, SNMP,
-  HTTP).
+  HTTP). The local networks are searched **on their own** when the window
+  opens: a printer that is plugged into the wall is reachable without the
+  user having to know its address.
 - **Identify** them via `@PJL INFO ID`, USB VID/PID and vendor strings.
 - **Read** maintenance counters: waste-ink pages, total pages, toner level,
   drum life, waste-box level, developer unit, fuser.
@@ -115,6 +117,10 @@ counter rule: the `EPSON-CTRL` frame is only spoken over SNMP (encoded into
 an OID) or over USB (IEEE 1284.4), so raw TCP would only ever time out.
 And the SNMP client speaks both v1 and v2c, because some firmwares answer
 only one of them — the XP-700 answers v1 only, the CX510de answers both.
+
+The three lanes are probed in parallel, each in its own thread, and the
+table is filled as the answers come in. The scan is bounded to the local
+networks, it can be stopped, and it is always reported — never silent.
 
 ## Design principles
 

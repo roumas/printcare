@@ -3,11 +3,12 @@
 
 """Device discovery.
 
-Scans the local machine for printers reachable over USB, and (when the user
-asks for it) probes a network range over TCP/9100 and SNMP.
+Scans the local machine for printers reachable over USB, and probes a
+network range over TCP/9100, SNMP and HTTP.
 
-The network scan is **opt-in**, bounded, and clearly reported. It only ever
-touches hosts the user explicitly typed in.
+The network scan is **bounded** and clearly reported. It only ever
+touches hosts the user explicitly typed in, or the local networks the
+machine is attached to — never anything beyond them.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
+import subprocess
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
@@ -29,10 +32,40 @@ __all__ = [
     "discover_snmp",
     "discover_usb",
     "discover_usbprint",
+    "local_subnets",
     "probe_host",
     "probe_http_host",
     "probe_snmp_host",
 ]
+
+#: The IPv4 address of an adapter, in the English or the French wording.
+_ADDRESS_RE = re.compile(r"(?i)\bipv4\b[^\r\n:]*:\s*(\d{1,3}(?:\.\d{1,3}){3})")
+
+#: The subnet mask, in the English ("Subnet Mask") or the French
+#: ("Masque de sous-réseau") wording.
+_MASK_RE = re.compile(r"(?i)\b(?:masque|mask)\b[^\r\n:]*:\s*(\d{1,3}(?:\.\d{1,3}){3})")
+
+#: An adapter title, at the left margin.
+_ADAPTER_RE = re.compile(r"^(?P<name>[^\s].*?):\s*$")
+
+#: The adapters that are not a real network: a printer is never behind
+#: them, and probing them only wastes time.
+_VIRTUAL_ADAPTERS = (
+    "vethernet",
+    "hyper-v",
+    "wsl",
+    "vmware",
+    "virtualbox",
+    "loopback",
+    "boucle",
+    "pseudo",
+    "teredo",
+    "isatap",
+)
+
+#: A network bigger than this is not scanned: 512 hosts is already
+#: several minutes of probing.
+_MAX_HOSTS = 512
 
 
 @dataclass
@@ -146,6 +179,83 @@ def probe_snmp_host(
     )
 
 
+def local_subnets() -> list[str]:
+    """The IPv4 networks this machine is attached to.
+
+    On Windows the information comes from ``ipconfig``: every adapter
+    gives an address and a subnet mask. Loopback, link-local and
+    virtual adapters are left out — there is no printer behind them.
+
+    The result is a list of CIDR strings, ready for :func:`_expand_hosts`.
+    """
+    networks: list[str] = []
+    seen: set[str] = set()
+
+    for address, mask in _adapter_networks(_read_ipconfig()):
+        try:
+            interface = ipaddress.ip_interface(f"{address}/{mask}")
+        except ValueError:
+            continue
+        network = interface.network
+        if network.is_loopback or interface.ip.is_link_local:
+            continue
+        if network.num_addresses - 2 > _MAX_HOSTS:
+            continue
+        text = str(network)
+        if text not in seen:
+            seen.add(text)
+            networks.append(text)
+    return networks
+
+
+def _read_ipconfig() -> str:
+    """The output of ``ipconfig``, whatever the language of Windows."""
+    try:
+        result = subprocess.run(
+            ["ipconfig"],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    # The console code page is not UTF-8 on a French Windows: the
+    # labels are decoded leniently, and the ones this parser looks for
+    # are plain ASCII anyway.
+    return result.stdout.decode("latin-1", errors="replace")
+
+
+def _adapter_networks(output: str) -> list[tuple[str, str]]:
+    """Pair the IPv4 addresses of ``ipconfig`` with their subnet mask.
+
+    An address is only kept when the adapter it belongs to is a real
+    network, and when a mask follows it.
+    """
+    pairs: list[tuple[str, str]] = []
+    current_name = ""
+    pending_address: str | None = None
+
+    for line in output.splitlines():
+        title = _ADAPTER_RE.match(line)
+        if title:
+            current_name = title.group("name").lower()
+            pending_address = None
+            continue
+
+        address = _ADDRESS_RE.search(line)
+        if address:
+            pending_address = address.group(1)
+            continue
+
+        mask = _MASK_RE.search(line)
+        if mask and pending_address:
+            if not any(marker in current_name for marker in _VIRTUAL_ADAPTERS):
+                pairs.append((pending_address, mask.group(1)))
+            pending_address = None
+
+    return pairs
+
+
 def discover_snmp(
     hosts: list[str],
     *,
@@ -153,6 +263,7 @@ def discover_snmp(
     port: int = 161,
     timeout: float = 1.5,
     max_workers: int = 32,
+    cancel: Callable[[], bool] | None = None,
 ) -> list[DiscoveredDevice]:
     """Probe an explicit list of hosts over SNMP.
 
@@ -162,12 +273,14 @@ def discover_snmp(
     if not targets:
         return []
 
+    def probe(host: str) -> DiscoveredDevice | None:
+        if cancel is not None and cancel():
+            return None
+        return probe_snmp_host(host, community=community, port=port, timeout=timeout)
+
     found: list[DiscoveredDevice] = []
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        results = pool.map(
-            lambda h: probe_snmp_host(h, community=community, port=port, timeout=timeout),
-            targets,
-        )
+        results = pool.map(probe, targets)
         for result in results:
             if result is not None:
                 found.append(result)
@@ -255,19 +368,22 @@ def discover_http(
     *,
     port: int = 80,
     timeout: float = 3.0,
-    max_workers: int = 16,
+    max_workers: int = 32,
+    cancel: Callable[[], bool] | None = None,
 ) -> list[DiscoveredDevice]:
     """Probe the embedded web servers of a list of hosts."""
     targets = _expand_hosts(hosts)
     if not targets:
         return []
 
+    def probe(host: str) -> DiscoveredDevice | None:
+        if cancel is not None and cancel():
+            return None
+        return probe_http_host(host, port=port, timeout=timeout)
+
     found: list[DiscoveredDevice] = []
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        results = pool.map(
-            lambda h: probe_http_host(h, port=port, timeout=timeout),
-            targets,
-        )
+        results = pool.map(probe, targets)
         for result in results:
             if result is not None:
                 found.append(result)
@@ -298,6 +414,7 @@ def discover_network(
     port: int = 9100,
     timeout: float = 1.5,
     max_workers: int = 32,
+    cancel: Callable[[], bool] | None = None,
 ) -> list[DiscoveredDevice]:
     """Probe an explicit list of hosts or CIDR ranges.
 
@@ -307,9 +424,14 @@ def discover_network(
     if not targets:
         return []
 
+    def probe(host: str) -> DiscoveredDevice | None:
+        if cancel is not None and cancel():
+            return None
+        return probe_host(host, port=port, timeout=timeout)
+
     found: list[DiscoveredDevice] = []
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        results = pool.map(lambda h: probe_host(h, port=port, timeout=timeout), targets)
+        results = pool.map(probe, targets)
         for result in results:
             if result is not None:
                 found.append(result)

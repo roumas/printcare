@@ -3,13 +3,19 @@
 
 """Device detection page.
 
-Lists printers found on the USB bus and, on request, on the local network.
-Selecting a device connects to it, identifies it and matches it against the
-known manifests.
+Lists printers found on the USB bus and on the local network. The local
+network is searched on its own, when the page is first shown: a printer
+that is plugged into the wall is reachable without the user having to
+know its address. Selecting a device connects to it, identifies it and
+matches it against the known manifests.
 """
 
 from __future__ import annotations
 
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -32,6 +38,7 @@ from prnreset.core.discovery import (
     discover_snmp,
     discover_usb,
     discover_usbprint,
+    local_subnets,
 )
 from prnreset.core.driver import get_driver
 from prnreset.core.epson_db import database
@@ -51,9 +58,86 @@ COL_KEY = 4
 PROTOCOL_TCP = "tcp"
 PROTOCOL_SNMP = "snmp"
 PROTOCOL_HTTP = "http"
+PROTOCOL_ALL = "all"
+
+#: The network lanes, and the function that probes them.
+_LANES = {
+    PROTOCOL_TCP: discover_network,
+    PROTOCOL_SNMP: discover_snmp,
+    PROTOCOL_HTTP: discover_http,
+}
+
+#: How long a lane waits for an answer.
+#:
+#: A printer on the local network answers in milliseconds, so a short
+#: timeout is enough — and it is multiplied by every host that does
+#: not answer at all. SNMP gets the shortest one: it tries v2c and
+#: then v1, so a silent host costs two timeouts.
+_LANE_TIMEOUTS = {
+    PROTOCOL_TCP: 1.5,
+    PROTOCOL_SNMP: 1.0,
+    PROTOCOL_HTTP: 2.0,
+}
 
 #: Device kinds that speak the Epson vendor protocol.
 EPSON_KINDS = ("usbprint", "epson-usb", "snmp", "epson-snmp")
+
+
+class _NetworkScanWorker(QThread):
+    """Probes a network range without blocking the interface.
+
+    A subnet scan takes tens of seconds — a closed port waits for the
+    timeout, and there are 254 of them — so it runs here and reports
+    what it finds as it goes. The lanes are probed in parallel: the
+    slowest one sets the duration, not the sum of them.
+    """
+
+    #: Emitted with the devices of one lane, as soon as that lane ends.
+    lane_found = Signal(list)
+
+    #: Emitted when every lane is done, with the total count.
+    scan_finished = Signal(int)
+
+    def __init__(self, hosts: list[str], lanes: tuple[str, ...], parent=None) -> None:
+        super().__init__(parent)
+        self._hosts = hosts
+        self._lanes = lanes
+        self._cancelled = threading.Event()
+
+    def cancel(self) -> None:
+        """Ask the scan to stop; the results found so far are kept."""
+        self._cancelled.set()
+
+    def run(self) -> None:
+        total = 0
+        if len(self._lanes) == 1:
+            total = self._run_one(self._lanes[0])
+        else:
+            with ThreadPoolExecutor(max_workers=len(self._lanes)) as pool:
+                futures = {pool.submit(self._run_one, lane): lane for lane in self._lanes}
+                for future in as_completed(futures):
+                    try:
+                        total += future.result()
+                    except Exception:
+                        continue
+        self.scan_finished.emit(total)
+
+    def _run_one(self, lane: str) -> int:
+        probe = _LANES.get(lane)
+        if probe is None:
+            return 0
+        try:
+            found = probe(
+                self._hosts,
+                timeout=_LANE_TIMEOUTS.get(lane, 1.5),
+                cancel=self._cancelled.is_set,
+            )
+        except Exception:
+            return 0
+        if self._cancelled.is_set():
+            return 0
+        self.lane_found.emit(found)
+        return len(found)
 
 
 class DetectPage(QWidget):
@@ -64,6 +148,8 @@ class DetectPage(QWidget):
         self.main_window = main_window
         self.devices: list[DiscoveredDevice] = []
         self.sessions: dict[str, PrinterSession] = {}
+        self._matches: dict[str, str] = {}
+        self._worker: _NetworkScanWorker | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 18, 18, 18)
@@ -93,6 +179,7 @@ class DetectPage(QWidget):
         toolbar.addWidget(self.network_input, 1)
 
         self.protocol_combo = QComboBox()
+        self.protocol_combo.addItem(i18n.t("detect.protocol_all"), PROTOCOL_ALL)
         self.protocol_combo.addItem(i18n.t("detect.protocol_tcp"), PROTOCOL_TCP)
         self.protocol_combo.addItem(i18n.t("detect.protocol_snmp"), PROTOCOL_SNMP)
         self.protocol_combo.addItem(i18n.t("detect.protocol_http"), PROTOCOL_HTTP)
@@ -101,6 +188,11 @@ class DetectPage(QWidget):
         self.network_button = QPushButton(i18n.t("detect.scan_network"))
         self.network_button.clicked.connect(self.scan_network)
         toolbar.addWidget(self.network_button)
+
+        self.stop_button = QPushButton(i18n.t("detect.scan_stop"))
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop_scan)
+        toolbar.addWidget(self.stop_button)
         layout.addLayout(toolbar)
 
         self.table = QTableWidget(0, 5)
@@ -138,13 +230,26 @@ class DetectPage(QWidget):
     # ------------------------------------------------------------- scanning
 
     def refresh(self) -> None:
-        """Called when the page becomes visible."""
+        """Called when the page becomes visible.
+
+        The USB bus is listed once; the network is not probed again
+        every time the page is shown — that would be a subnet scan for
+        nothing.
+        """
         if not self.devices:
             self.scan_usb()
 
+    def scan_all(self) -> None:
+        """Everything: the USB bus and the local network."""
+        self.scan_usb()
+        self.scan_local_network()
+
     def scan_usb(self) -> None:
         self.status.setText(i18n.t("detect.scanning_usb"))
-        self.devices = discover_usb()
+        found = discover_usb()
+        # The network devices are kept: the scan of the local network
+        # may still be running, or may have found something already.
+        self.devices = [d for d in self.devices if d.kind != "usb"] + found
         self._populate()
 
     def scan_usbprint(self) -> None:
@@ -159,34 +264,68 @@ class DetectPage(QWidget):
         self.devices.extend(d for d in found if d.device_key not in known)
         self._populate()
 
+    def scan_local_network(self) -> None:
+        """Search the networks this machine is attached to.
+
+        This runs on its own, when the page is first shown: a printer
+        that is plugged into the wall is reachable without the user
+        having to know its address. The scan is bounded to the local
+        networks and it is reported, never silent.
+        """
+        subnets = local_subnets()
+        if not subnets:
+            self.status.setText(i18n.t("detect.no_local_network"))
+            return
+        self.network_input.setText(", ".join(subnets))
+        # The beginning of the address is the interesting part.
+        self.network_input.setCursorPosition(0)
+        self.status.setText(i18n.t("detect.auto_scanning", count=len(subnets)))
+        self._start_scan(subnets, lanes=(PROTOCOL_TCP, PROTOCOL_SNMP, PROTOCOL_HTTP))
+
     def scan_network(self) -> None:
+        """Search the range the user typed in."""
         raw = self.network_input.text().strip()
         if not raw:
             self.status.setText(i18n.t("detect.network_required"))
             return
         hosts = [part.strip() for part in raw.replace(";", ",").split(",") if part.strip()]
 
-        if self.protocol_combo.currentData() == PROTOCOL_SNMP:
-            self.status.setText(i18n.t("detect.scanning_snmp", count=len(hosts)))
-            found = discover_snmp(hosts)
-            self.devices.extend(found)
-            self._populate()
-            self.status.setText(i18n.t("detect.snmp_done", found=len(found)))
-            return
-
-        if self.protocol_combo.currentData() == PROTOCOL_HTTP:
-            self.status.setText(i18n.t("detect.scanning_http", count=len(hosts)))
-            found = discover_http(hosts)
-            self.devices.extend(found)
-            self._populate()
-            self.status.setText(i18n.t("detect.http_done", found=len(found)))
-            return
-
+        lane = self.protocol_combo.currentData()
+        lanes = (PROTOCOL_TCP, PROTOCOL_SNMP, PROTOCOL_HTTP) if lane == PROTOCOL_ALL else (lane,)
         self.status.setText(i18n.t("detect.scanning_network", count=len(hosts)))
-        found = discover_network(hosts)
-        self.devices.extend(found)
+        self._start_scan(hosts, lanes=lanes)
+
+    def stop_scan(self) -> None:
+        """Stop the running scan; the devices already found are kept."""
+        worker = self._worker
+        if worker is not None:
+            worker.cancel()
+        self.status.setText(i18n.t("detect.scan_stopped"))
+
+    def _start_scan(self, hosts: list[str], lanes: tuple[str, ...]) -> None:
+        """Run the scan in a worker thread and fill the table as it goes."""
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
+            self._worker.wait(2000)
+
+        worker = _NetworkScanWorker(hosts, lanes, parent=self)
+        worker.lane_found.connect(self._on_lane_found)
+        worker.scan_finished.connect(self._on_scan_finished)
+        self._worker = worker
+        self.stop_button.setEnabled(True)
+        self.network_button.setEnabled(False)
+        worker.start()
+
+    def _on_lane_found(self, found: list) -> None:
+        """Receive the devices of one lane. Runs in the interface thread."""
+        known = {device.device_key for device in self.devices}
+        self.devices.extend(device for device in found if device.device_key not in known)
         self._populate()
-        self.status.setText(i18n.t("detect.network_done", found=len(found)))
+
+    def _on_scan_finished(self, total: int) -> None:
+        self.stop_button.setEnabled(False)
+        self.network_button.setEnabled(True)
+        self.status.setText(i18n.t("detect.scan_finished", found=total))
 
     def _populate(self) -> None:
         self.table.setRowCount(0)
@@ -196,11 +335,37 @@ class DetectPage(QWidget):
             self.table.setItem(row, COL_KIND, QTableWidgetItem(device.kind.upper()))
             self.table.setItem(row, COL_DESCRIPTION, QTableWidgetItem(device.description))
             self.table.setItem(row, COL_MANUFACTURER, QTableWidgetItem(device.manufacturer))
-            self.table.setItem(row, COL_MATCH, QTableWidgetItem("-"))
+            self.table.setItem(row, COL_MATCH, QTableWidgetItem(self._display_match(device)))
             self.table.setItem(row, COL_KEY, QTableWidgetItem(device.device_key))
         self.connect_button.setEnabled(bool(self.devices))
-        if not self.devices:
+        if not self.devices and not self._scanning():
             self.status.setText(i18n.t("detect.no_devices"))
+
+    def _display_match(self, device: DiscoveredDevice) -> str:
+        """The model the device is recognised as, before connecting.
+
+        The manifest is looked up without opening the channel: most
+        printers say what they are on the network already. The Epson
+        channels are the exception — there, the model is only known
+        once the connection is open.
+        """
+        cached = self._matches.get(device.device_key)
+        if cached is not None:
+            return cached
+
+        text = i18n.t("detect.no_match")
+        manifest = self._match_manifest(device)
+        if manifest is not None:
+            if manifest.id == "epson.generic":
+                text = device.description or text
+            else:
+                text = manifest.display_name
+        self._matches[device.device_key] = text
+        return text
+
+    def _scanning(self) -> bool:
+        worker = self._worker
+        return worker is not None and worker.isRunning()
 
     def _on_selection(self) -> None:
         self.connect_button.setEnabled(self.table.currentRow() >= 0)

@@ -15,6 +15,7 @@ the app and not know whether writes are armed.
 
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -58,6 +59,13 @@ class MainWindow(QMainWindow):
         self._build_menu()
         self._show_page(0)
         self._update_safety_banner()
+
+        # The local network is searched on its own, once the window is
+        # on screen: a printer that is plugged into the wall is
+        # reachable without the user having to know its address. The
+        # scan runs in a worker thread and takes a while, so the
+        # interface must be up first.
+        QTimer.singleShot(0, self.detect_page.scan_all)
 
     # ------------------------------------------------------------------ UI
 
@@ -166,7 +174,7 @@ class MainWindow(QMainWindow):
             refresh()
 
     def refresh_all(self) -> None:
-        self.detect_page.refresh()
+        self.detect_page.scan_all()
         self.models_page.refresh()
         self._update_safety_banner()
 

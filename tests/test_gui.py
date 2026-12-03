@@ -40,6 +40,18 @@ def window(app):
     win.close()
 
 
+@pytest.fixture(autouse=True)
+def no_real_scan(monkeypatch):
+    """The tests must not touch the network.
+
+    The window starts a scan of the local network on its own; it is
+    neutralised here, and the scan is tested apart.
+    """
+    from prnreset.ui.pages.detect_page import DetectPage
+
+    monkeypatch.setattr(DetectPage, "scan_all", lambda self: None)
+
+
 def test_window_builds(window) -> None:
     assert window.stack.count() == 5
 
@@ -106,6 +118,49 @@ def test_models_page_filters_the_database_rows(window) -> None:
     ]
     assert visible
     assert all("L3151" in name for name in visible)
+
+
+# --------------------------------------------------------------- detection
+
+
+def test_the_local_network_is_searched_on_its_own(window, monkeypatch) -> None:
+    """The network is probed without the user having to ask for it."""
+    from prnreset.ui.pages import detect_page as module
+
+    started: list[tuple[list[str], tuple[str, ...]]] = []
+
+    monkeypatch.setattr(module, "local_subnets", lambda: ["192.168.0.0/24"])
+
+    page = window.detect_page
+    monkeypatch.setattr(
+        page,
+        "_start_scan",
+        lambda hosts, lanes: started.append((hosts, lanes)),
+    )
+
+    page.scan_local_network()
+
+    assert page.network_input.text() == "192.168.0.0/24"
+    assert started == [(["192.168.0.0/24"], ("tcp", "snmp", "http"))]
+
+
+def test_the_scan_reports_what_it_finds(window) -> None:
+    from prnreset.core.discovery import DiscoveredDevice
+    from prnreset.ui.pages.detect_page import COL_DESCRIPTION
+
+    page = window.detect_page
+    device = DiscoveredDevice(
+        kind="snmp",
+        identifier="192.168.0.40:161",
+        description="XP-700 Series",
+        manufacturer="EPSON",
+    )
+
+    page._on_lane_found([device])
+    page._on_lane_found([device])
+
+    assert page.table.rowCount() == 1, "the same device is listed twice"
+    assert page.table.item(0, COL_DESCRIPTION).text() == "XP-700 Series"
 
 
 def test_the_registry_resolves_a_generated_manifest_id(window) -> None:
