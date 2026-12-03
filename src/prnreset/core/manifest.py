@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Manifest loading and the model registry.
 
 Manifests are YAML files. Bundled ones live in ``prnreset/resources/manifests``;

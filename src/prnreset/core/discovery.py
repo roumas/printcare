@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Device discovery.
 
 Scans the local machine for printers reachable over USB, and (when the user

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Raw exchange capture.
 
 This is the contribution tool. It records what actually goes over the wire

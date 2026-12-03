@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Supported models page.
 
 A catalogue of every printer model the project knows about, with its

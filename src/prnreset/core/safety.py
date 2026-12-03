@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Safety policy.
 
 This module is the reason the project can be shipped to end users. Every

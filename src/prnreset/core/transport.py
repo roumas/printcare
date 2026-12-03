@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Transport abstraction.
 
 A transport is a bidirectional byte channel to a printer. Everything above it

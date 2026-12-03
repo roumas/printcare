@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Driver layer.
 
 A driver knows how to talk to one brand. It is responsible for:
@@ -64,10 +67,15 @@ class DetectionResult:
 
 @dataclass
 class CounterReading:
-    """A decoded counter value."""
+    """A decoded counter value.
+
+    ``value`` is an integer for raw counters, a float for scaled ones (an
+    Epson waste counter expressed as a percentage, for instance) and a string
+    when the counter has no numeric representation.
+    """
 
     counter_id: str
-    value: int | str | None
+    value: int | float | str | None
     raw: bytes | None = None
     error: str | None = None
 
@@ -83,8 +91,8 @@ class WriteOutcome:
     counter_id: str
     applied: bool
     dry_run: bool = False
-    previous_value: int | str | None = None
-    new_value: int | str | None = None
+    previous_value: int | float | str | None = None
+    new_value: int | float | str | None = None
     verified: bool = False
     message: str = ""
     backup: Backup | None = None

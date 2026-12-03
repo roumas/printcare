@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Byte codecs: encode/decode counter values at offsets.
 
 All multi-byte encodings are explicit. Guessing endianness is the single most

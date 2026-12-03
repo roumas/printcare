@@ -95,4 +95,15 @@ discussion, not a personal one.
 
 ## License
 
-Contributions are accepted under the MIT license.
+Contributions are accepted under the **GNU Affero General Public License v3.0**
+(`AGPL-3.0-only`). See [LICENSE](LICENSE).
+
+The AGPL was chosen because the shipped Epson maintenance database derives
+from work published under EUPL-1.2 and AGPL-3.0. EUPL-1.2 lists AGPL-3.0
+among its compatible licences, so releasing under AGPL-3.0 satisfies every
+upstream obligation at once.
+
+If you contribute code that is itself derived from another project, say so
+in the pull request and add the corresponding attribution to
+[NOTICE.md](NOTICE.md), together with the upstream licence and the commit you
+started from.

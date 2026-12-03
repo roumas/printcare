@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Epson driver.
 
 Epson inkjets expose their waste-ink counter in the printer's EEPROM/NVRAM.

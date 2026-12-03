@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Lightweight i18n helper.
 
 Translations live in JSON files under ``prnreset/resources/i18n``. The loader is

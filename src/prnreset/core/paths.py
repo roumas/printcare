@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Filesystem locations.
 
 Kept in one module so that the GUI, CLI and tests agree on where data lives

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Counter reading page.
 
 Shows the counters of the connected printer and lets the user trigger a reset

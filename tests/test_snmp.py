@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Tests for the SNMP client against a local fake agent.
 
 A minimal UDP server is started on localhost to exercise the BER encoding and

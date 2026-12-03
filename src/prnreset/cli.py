@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Command line interface.
 
 The CLI is not a toy: it is the scripting interface for the project and the

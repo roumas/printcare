@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """ESC/P and ESC/P2 helpers.
 
 ESC/P is the classic command set for dot-matrix and inkjet printers. Some

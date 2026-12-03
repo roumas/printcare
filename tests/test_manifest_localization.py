@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Tests that catch localisation mistakes in the manifests.
 
 These tests exist because a real bug slipped through: the service-mode steps

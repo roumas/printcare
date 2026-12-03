@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Device detection page.
 
 Lists printers found on the USB bus and, on request, on the local network.

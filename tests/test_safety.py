@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Tests for the safety policy.
 
 These tests encode the guarantees the project makes to its users. If one of

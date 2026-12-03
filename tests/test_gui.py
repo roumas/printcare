@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Smoke tests for the GUI.
 
 These run offscreen and need no display. They catch the class of bugs that

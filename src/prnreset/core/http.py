@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """HTTP transport for printers with an embedded web interface.
 
 Covers Brother, Canon, Epson, Kyocera, Konica Minolta, Ricoh, Xerox and most

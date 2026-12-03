@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """PJL (Printer Job Language) command helpers.
 
 PJL is the vendor-neutral command language implemented by virtually every

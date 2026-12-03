@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """A single step of the guided procedure.
 
 The step card is the visual unit of the wizard: a title, an ordered list of

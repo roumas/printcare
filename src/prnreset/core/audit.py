@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Append-only audit log.
 
 Every safety decision and every mutation is recorded to a JSON Lines file.

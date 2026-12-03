@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Canon driver.
 
 Canon PIXMA and imageRUNNER devices expose maintenance data through the

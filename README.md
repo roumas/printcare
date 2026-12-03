@@ -203,4 +203,11 @@ The project ships with safety rails precisely because the line between
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+**GNU Affero General Public License v3.0** (`AGPL-3.0-only`). See
+[LICENSE](LICENSE).
+
+The project is AGPL-licensed because the Epson maintenance database it
+ships derives from databases published under EUPL-1.2 and AGPL-3.0; EUPL-1.2
+explicitly lists AGPL-3.0 among the compatible licences. The upstream
+projects, and what each of them contributed, are itemised in
+[NOTICE.md](NOTICE.md).

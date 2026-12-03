@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Tests for the CLI argument parser.
 
 The CLI must not crash on import and must expose every documented command.

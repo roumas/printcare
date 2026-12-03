@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 prn-reset-hub contributors
+
 """Minimal SNMP v2c client.
 
 Why not pysnmp? Two reasons: the dependency tree is heavy for an application
@@ -170,6 +173,14 @@ def _decode_value(tag: int, value: bytes) -> object:
 class SnmpVarBind:
     oid: str
     value: object
+    #: Undecoded content of an OctetString, kept verbatim.
+    #:
+    #: ``value`` tries to decode octet strings as UTF-8 because most MIB
+    #: objects are human-readable text. The Epson ``EPSON-CTRL`` channel is
+    #: the opposite: its answers are binary frames that happen to be mostly
+    #: printable, so decoding them as text would corrupt them. ``raw`` keeps
+    #: the bytes exactly as they came off the wire.
+    raw: bytes = b""
 
     @property
     def is_none(self) -> bool:
@@ -177,13 +188,26 @@ class SnmpVarBind:
 
 
 class SnmpClient:
-    """Blocking SNMPv2c client."""
+    """Blocking SNMPv2c client.
 
-    def __init__(self, host: str, community: str = "public", port: int = 161, timeout: float = 3.0):
+    ``version`` selects the protocol version sent on the wire: ``2`` for
+    SNMPv2c (the default) and ``1`` for SNMPv1. A few printer firmwares
+    only answer v1, so the Epson channel retries with v1 when v2c fails.
+    """
+
+    def __init__(
+        self,
+        host: str,
+        community: str = "public",
+        port: int = 161,
+        timeout: float = 3.0,
+        version: int = 2,
+    ):
         self.host = host
         self.community = community
         self.port = port
         self.timeout = timeout
+        self.version = version
         self._request_id = 0x100000 & 0x7FFFFFFF
 
     def _next_request_id(self) -> int:
@@ -206,7 +230,7 @@ class SnmpClient:
             + _encode_tlv(0x30, varbinds)
         )
         body = (
-            _encode_signed_integer(1)  # version = v2c
+            _encode_signed_integer(self.version)  # 1 = v2c, 0 = v1
             + _encode_octet_string(self.community.encode("utf-8"))
             + _encode_tlv(request_type, pdu)
         )
@@ -221,8 +245,8 @@ class SnmpClient:
         if vtag != _INTEGER_TAG:
             raise SnmpError("missing SNMP version")
         version = int.from_bytes(version_raw, "big") if version_raw else 0
-        if version != 1:
-            raise SnmpError(f"unexpected SNMP version {version} (only v2c is supported)")
+        if version not in (0, 1):
+            raise SnmpError(f"unexpected SNMP version {version} (only v1 and v2c are supported)")
         _, _community, offset = _decode_tlv(body, offset)
         pdu_tag, pdu, offset = _decode_tlv(body, offset)
         if pdu_tag not in (0xA2, 0xA0):  # Response or GetRequest echo
@@ -247,7 +271,9 @@ class SnmpClient:
             value_tag, value_content, _ = _decode_tlv(vb, boff)
             results.append(
                 SnmpVarBind(
-                    oid=bytes_to_oid(oid_bytes), value=_decode_value(value_tag, value_content)
+                    oid=bytes_to_oid(oid_bytes),
+                    value=_decode_value(value_tag, value_content),
+                    raw=value_content if value_tag == _OCTET_STRING_TAG else b"",
                 )
             )
         return results
@@ -277,6 +303,24 @@ class SnmpClient:
         if not bindings:
             return None
         return bindings[0]
+
+    def get_octets(self, oid: str) -> bytes | None:
+        """GET a single OID and return its value as raw bytes.
+
+        This is the accessor to use for binary payloads: the EPSON-CTRL
+        answers carried over SNMP are byte strings that must not be decoded
+        as text. ``None`` is returned when the OID is absent.
+        """
+        binding = self.get(oid)
+        if binding is None or binding.is_none:
+            return None
+        if binding.raw:
+            return binding.raw
+        if isinstance(binding.value, bytes):
+            return binding.value
+        if isinstance(binding.value, str):
+            return binding.value.encode("utf-8", errors="surrogateescape")
+        return None
 
     def get_many(self, oids: list[str]) -> list[SnmpVarBind]:
         """GET several OIDs in one round trip."""
