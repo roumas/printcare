@@ -16,7 +16,7 @@ Notes de terrain pour le support **Lexmark laser**, en particulier la
 | Canal | Port | Réponse | Exploité ? |
 |---|---|---|---|
 | PJL (raw TCP) | 9100 | `@PJL INFO ID` → `"Lexmark CX510de"` | oui, pour l'identification |
-| SNMP | 161/udp | **SNMPv1 seulement** (`public`), v2c ignoré | non (Printer MIB vide) |
+| SNMP | 161/udp | v1 **et** v2c, communauté `public` | non (Printer MIB vide) |
 | EWS (HTTP) | 80 | pages HTML complètes | oui, pour les compteurs |
 | EWS (HTTPS) | 443 | handshake TLS en échec | non |
 | LPD / IPP | 515, 631 | présents | non |
@@ -43,7 +43,8 @@ C'est ce correctif qui fait apparaître la CX510de dans
 
 ### 1.2 Le SNMP ne sert à rien ici
 
-La machine répond en **SNMPv1** avec la communauté `public` :
+La machine répond en SNMP avec la communauté `public`, en **v1 comme en
+v2c** :
 
 ```
 sysDescr  1.3.6.1.2.1.1.1.0 = "Lexmark CX510de version NH63.GM.N639 kernel 3.0.0 All-N-1"
@@ -59,6 +60,13 @@ mais les tableaux de consommables sont vides :
 
 Autrement dit : sur cette génération, **les compteurs vivent dans l'EWS**,
 pas dans le MIB.
+
+> Une note d'honnêteté sur la version SNMP : la mesure initiale concluait
+> que « la machine ne répond qu'en v1 ». C'était **faux** — c'était le
+> client SNMP du projet qui envoyait un numéro de version invalide (voir
+> `docs/research/epson-counter-decoding.md`). Après correction, la CX510de
+> répond en v1 **et** en v2c. Le Printer MIB, lui, reste vide dans les
+> deux cas.
 
 ---
 

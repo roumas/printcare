@@ -125,8 +125,8 @@ protocol:
   read_commands:
     supplies_status: "GET /cgi-bin/dynamic/printer/SuppliesStatus.html"
 notes:
-  - fr: "Compteurs lus dans l'interface web intégrée, en HTTP sur le port 80. Le SNMP de cette machine ne répond qu'en SNMPv1 et n'expose pas les consommables (Printer MIB vide)."
-    en: "Counters are read in the embedded web interface, over HTTP on port 80. The SNMP of this machine only answers SNMPv1 and does not expose the consumables (empty Printer MIB)."
+  - fr: "Compteurs lus dans l'interface web intégrée, en HTTP sur le port 80. Le SNMP de cette machine répond en v1 et en v2c, mais son Printer MIB n'expose aucun consommable."
+    en: "Counters are read in the embedded web interface, over HTTP on port 80. The SNMP of this machine answers both v1 and v2c, but its Printer MIB exposes no consumable."
   - fr: "La réinitialisation du kit de maintenance passe par le menu de diagnostic de l'appareil : ouvrir le capot avant, maintenir 2+6 à la mise sous tension, puis Diagnostic → Configuration de l'imprimante → « Reset Fuser Cnt »."
     en: "The maintenance kit counter is reset from the diagnostic menu of the device: open the front cover, hold 2+6 while powering on, then Diagnostic → Printer Setup → « Reset Fuser Cnt »."
 verified: true

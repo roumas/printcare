@@ -230,7 +230,9 @@ class SnmpClient:
             + _encode_tlv(0x30, varbinds)
         )
         body = (
-            _encode_signed_integer(self.version)  # 1 = v2c, 0 = v1
+            # The version field of the message is *not* the same number as
+            # the ``version`` argument: SNMPv1 is 0 and SNMPv2c is 1.
+            _encode_signed_integer(self.version - 1)
             + _encode_octet_string(self.community.encode("utf-8"))
             + _encode_tlv(request_type, pdu)
         )

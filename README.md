@@ -43,6 +43,12 @@ catalogues for every model they describe in common. The human layer — the
 procedure, the labels, the warnings — stays in the YAML manifests, and a
 manifest is generated on the fly for the models that do not have one yet.
 
+The counters are readable **over the network**: Epson encodes the `EPSON-CTRL`
+command frame into a dotted OID, so a plain SNMP GET performs the request.
+No service mode, no driver replacement, no cable. The values have been
+compared with the reference implementation on a real XP-700 and are
+identical (`22.73 %` / `0.07 %` on both sides).
+
 See [docs/research/epson-counter-decoding.md](docs/research/epson-counter-decoding.md)
 for how the counters are decoded and why.
 

@@ -115,3 +115,21 @@ def test_unreachable_host_raises() -> None:
 
 def test_bytes_to_oid_roundtrip() -> None:
     assert bytes_to_oid(b"\x2b\x06\x01\x02\x01") == "1.3.6.1.2.1"
+
+
+def _request_version_field(version: int) -> int:
+    """Read the version field of a request built by the client."""
+    from prnreset.core.snmp import _decode_tlv
+
+    client = SnmpClient("127.0.0.1", version=version)
+    packet = client._build_request(["1.3.6.1.2.1.1.1.0"], 0xA0)
+    _, body, _ = _decode_tlv(packet, 0)
+    _, raw, _ = _decode_tlv(body, 0)
+    return int.from_bytes(raw, "big")
+
+
+def test_the_version_field_is_the_wire_version() -> None:
+    # The version field of an SNMP message is 0 for SNMPv1 and 1 for
+    # SNMPv2c. It is not the same number as the ``version`` argument.
+    assert _request_version_field(1) == 0
+    assert _request_version_field(2) == 1

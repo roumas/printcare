@@ -7,6 +7,68 @@ the upstream format — the `<filter>` — is documented but never applied. A
 decision that is not written down is a decision that gets reinvented, badly,
 by the next contributor.
 
+## The channel: SNMP, and the version field that was wrong
+
+Epson exposes the `EPSON-CTRL` command frame over the network by encoding it
+into a dotted OID: each byte of the frame becomes one arc of the OID,
+appended to the vendor base `1.3.6.1.4.1.1248.1.2.2.44.1.1.2.1`. A plain
+SNMP GET then performs the request and returns the answer as an
+OctetString. This is the channel that works **without any service mode,
+without any driver change and without any physical button**.
+
+The printers of the XP/ET families speak **SNMPv1 only**: a v2c GET gets no
+answer at all.
+
+Which brings up the bug that was hiding in this project's own client. The
+`version` field of an SNMP *message* is `0` for SNMPv1 and `1` for SNMPv2c,
+while the `version` argument of the client is `1` for v1 and `2` for v2c.
+The client was writing the argument straight into the message, so:
+
+* `version=1` (meant: SNMPv1) put a `1` on the wire — that is, **v2c**;
+* `version=2` (meant: SNMPv2c) put a `2` on the wire — an **invalid**
+  version, which every agent ignores.
+
+The result was that neither mode worked, and the fallback
+"try v2c, then v1" of `EpsonCtrlSnmpTransport` tried v2c twice. The fix is
+one line — the message field is `version - 1` — and it is now covered by
+`tests/test_snmp.py::test_the_version_field_is_the_wire_version`.
+
+### What the fix changed
+
+With the corrected client, the **XP-700** of the test bench answers:
+
+```console
+$ prnreset read --host 192.168.0.40
+            Counters — Epson XP-700
+┌──────────────────┬───────┬───────────┬───────┐
+│ ID               │ Value │ Threshold │ State │
+├──────────────────┼───────┼───────────┼───────┤
+│ main_waste       │ 22.73 │       100 │ ok    │
+│ borderless_waste │  0.07 │       100 │ ok    │
+└──────────────────┴───────┴───────────┴───────┘
+```
+
+and the values are **identical** to the ones the reference implementation
+prints for the same printer at the same moment:
+
+```console
+$ python reset_epson.py read --host 192.168.0.40
+Auto-detected model: XP-700 (reported 'XP-700 Series')
+Waste-ink counters for XP-700:
+  main_waste            22.73 %
+  borderless_waste       0.07 %
+```
+
+The profile is the same on both sides — same cells, same dividers
+(`84.5` and `29.03`), same read and write keys — which confirms the
+decoding conventions described below on real hardware rather than on paper.
+
+> A correction worth keeping: an earlier version of the notes for the
+> Lexmark said the CX510de "only answers SNMPv1". That conclusion came from
+> the same bug: what was measured was the *client* talking v2c. The
+> CX510de answers in v1 **and** in v2c. See
+> `docs/research/lexmark-ews.md`.
+
 ## The two catalogues
 
 | Project | Licence | Role |
@@ -172,3 +234,4 @@ backup.
 | How is the percentage computed? | `raw / (max / 100)`, rounded to two decimals | `epson_print_conf` |
 | What does `<filter>` do? | Nothing: it is never applied upstream | — |
 | What clears the overflow flag? | Read the cell, mask it, write it back, read it again | `epson_print_conf` |
+| Which SNMP version do the inkjets speak? | v1 only (the v2c GET gets no answer) | measured on an XP-700 |
