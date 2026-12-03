@@ -97,6 +97,25 @@ but there is no write to verify.
 See [docs/research/lexmark-ews.md](docs/research/lexmark-ews.md) for the
 measurements, the page structure and what is still missing.
 
+### How the network lane is chosen
+
+A printer on the network can answer on four channels, and they do not carry
+the same thing. The manifest says where its counters live, and the lane
+follows from that — the tool never guesses:
+
+| What the manifest declares | Lane | What travels |
+|---|---|---|
+| `kind: http` counters | HTTP (port 80) | the embedded web server pages |
+| `kind: snmp` counters | SNMP (port 161) | the Printer MIB objects |
+| the Epson brand | SNMP (port 161) | the `EPSON-CTRL` frame, encoded into an OID |
+| anything else | TCP (port 9100) | `@PJL INFO …` |
+
+Two details are worth knowing. The Epson rule is a brand rule, not a
+counter rule: the `EPSON-CTRL` frame is only spoken over SNMP (encoded into
+an OID) or over USB (IEEE 1284.4), so raw TCP would only ever time out.
+And the SNMP client speaks both v1 and v2c, because some firmwares answer
+only one of them — the XP-700 answers v1 only, the CX510de answers both.
+
 ## Design principles
 
 ### 1. The manifest is the source of truth
@@ -227,7 +246,8 @@ src/prnreset/
 │   ├── usb.py         PyUSB transport + Windows driver guidance
 │   ├── tcp.py         raw TCP (port 9100)
 │   ├── http.py        embedded web interface
-│   ├── snmp.py        SNMP v2c client, no external dependency
+│   ├── snmp.py        SNMP v1/v2c client and transport, no external dependency
+│   ├── epson_snmp.py  the EPSON-CTRL frame carried by an SNMP OID
 │   ├── lexmark.py     Lexmark EWS client and supply-page parser
 │   ├── pjl.py         PJL command builder and parser
 │   ├── escp.py        ESC/P command notation
