@@ -1,5 +1,9 @@
 {
   "app.title": "prn-reset-hub — compteur de maintenance unified",
+  "app.brand": "prn-reset-hub",
+  "app.tagline": "Compteurs de maintenance, en un seul outil",
+  "app.version": "Version {version}",
+  "nav.section": "PARCOURS",
   "nav.detect": "Détection",
   "nav.read": "Compteurs",
   "nav.procedure": "Procédures",
@@ -93,6 +97,13 @@
   "counter.column.source": "Source",
   "counter.column.action": "Action",
   "counter.empty": "Aucun compteur défini pour ce modèle.",
+  "counter.not_reported": "Valeur non communiquée par l'imprimante.",
+  "counter.no_percentage": "Pas de pourcentage : l'imprimante ne donne qu'un état.",
+  "counter.level_remaining": "durée de vie restante",
+  "counter.level_consumed": "part consommée",
+  "counter.state_ok": "en bon état",
+  "counter.state_warn": "à surveiller",
+  "counter.state_critical": "à remplacer",
 
   "procedure.title": "Procédures par modèle",
   "procedure.subtitle": "Le guide de manipulation et le mode de contrôle propres à chaque fabricant.",

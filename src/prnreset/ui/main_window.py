@@ -15,10 +15,11 @@ the app and not know whether writes are armed.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QLabel,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -71,6 +72,7 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         central = QWidget()
+        central.setObjectName("centralWidget")
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -83,15 +85,8 @@ class MainWindow(QMainWindow):
         body_layout.setContentsMargins(0, 0, 0, 0)
         body_layout.setSpacing(0)
 
-        self.nav = QListWidget()
-        self.nav.setFixedWidth(220)
-        self.nav.setFrameShape(QListWidget.NoFrame)
-        self.nav.setSpacing(2)
-        for key in ("nav.detect", "nav.read", "nav.procedure", "nav.backups", "nav.models"):
-            item = QListWidgetItem(i18n.t(key))
-            self.nav.addItem(item)
-        self.nav.currentRowChanged.connect(self._show_page)
-        body_layout.addWidget(self.nav)
+        body_layout.addWidget(self._build_sidebar(), 0)
+        layout.addWidget(body, 1)
 
         self.stack = QStackedWidget()
 
@@ -124,6 +119,58 @@ class MainWindow(QMainWindow):
             self.status.showMessage(i18n.t("status.manifest_errors", count=count))
             for path, message in self.registry.report.errors:
                 self.statusBar().showMessage(f"{path}: {message}", 8000)
+
+    def _build_sidebar(self) -> QWidget:
+        """The navigation column: a brand, a title, and the steps."""
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(232)
+
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(16, 20, 16, 16)
+        layout.setSpacing(4)
+
+        brand = QLabel(i18n.t("app.brand"))
+        brand.setObjectName("brandTitle")
+        layout.addWidget(brand)
+
+        tagline = QLabel(i18n.t("app.tagline"))
+        tagline.setObjectName("brandSubtitle")
+        tagline.setWordWrap(True)
+        layout.addWidget(tagline)
+
+        layout.addSpacing(18)
+
+        section = QLabel(i18n.t("nav.section"))
+        section.setObjectName("navSection")
+        layout.addWidget(section)
+        layout.addSpacing(6)
+
+        self.nav = QListWidget()
+        self.nav.setObjectName("navList")
+        self.nav.setFrameShape(QListWidget.NoFrame)
+        self.nav.setSpacing(2)
+        # Five entries always fit: a scrollbar here is only a glitch.
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        for key in ("nav.detect", "nav.read", "nav.procedure", "nav.backups", "nav.models"):
+            item = QListWidgetItem(i18n.t(key))
+            self.nav.addItem(item)
+        self.nav.currentRowChanged.connect(self._show_page)
+        layout.addWidget(self.nav)
+
+        layout.addStretch(1)
+
+        version = QLabel(
+            i18n.t(
+                "app.version",
+                version=__import__("prnreset.version", fromlist=["__version__"]).__version__,
+            )
+        )
+        version.setObjectName("brandSubtitle")
+        layout.addWidget(version)
+
+        return sidebar
 
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu(i18n.t("menu.file"))

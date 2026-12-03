@@ -1,5 +1,9 @@
 {
   "app.title": "prn-reset-hub — unified maintenance counter",
+  "app.brand": "prn-reset-hub",
+  "app.tagline": "Maintenance counters, in one tool",
+  "app.version": "Version {version}",
+  "nav.section": "WORKFLOW",
   "nav.detect": "Detection",
   "nav.read": "Counters",
   "nav.procedure": "Procedures",
@@ -93,6 +97,13 @@
   "counter.column.source": "Source",
   "counter.column.action": "Action",
   "counter.empty": "No counter defined for this model.",
+  "counter.not_reported": "Value not reported by the printer.",
+  "counter.no_percentage": "No percentage: the printer only reports a state.",
+  "counter.level_remaining": "life remaining",
+  "counter.level_consumed": "part consumed",
+  "counter.state_ok": "in good shape",
+  "counter.state_warn": "watch it",
+  "counter.state_critical": "due for replacement",
 
   "procedure.title": "Procedures per model",
   "procedure.subtitle": "The handling guide and the control mode specific to each manufacturer.",

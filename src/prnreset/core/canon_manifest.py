@@ -30,6 +30,7 @@ from prnreset.core.manifest import model_slug
 from prnreset.core.models import (
     CounterKind,
     CounterSpec,
+    LevelSense,
     NetworkSpec,
     PrinterManifest,
     ProtocolSpec,
@@ -80,6 +81,9 @@ def _counter_spec() -> CounterSpec:
         threshold=100,
         writable=False,
         unit="%",
+        # The Canon value is the share of the absorber that has been
+        # used, not the life that is left.
+        level=LevelSense.CONSUMED,
     )
 
 

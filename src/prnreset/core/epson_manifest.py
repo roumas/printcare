@@ -26,6 +26,7 @@ from prnreset.core.manifest import model_slug as _model_slug
 from prnreset.core.models import (
     CounterKind,
     CounterSpec,
+    LevelSense,
     NetworkSpec,
     PrinterManifest,
     ProtocolSpec,
@@ -130,6 +131,10 @@ def manifest_from_profile(profile: EpsonModelProfile) -> PrinterManifest:
                 write_offset=min(counter.addresses) if writable else None,
                 write_value=0,
                 unit="%" if counter.divider else None,
+                # The Epson value is the share of the pad that has been
+                # used, not the life that is left: the bar grows as the
+                # part wears out.
+                level=LevelSense.CONSUMED if counter.divider else None,
                 description={
                     "fr": (
                         "Compteur d'encre usagée lu dans l'EEPROM de l'imprimante. "

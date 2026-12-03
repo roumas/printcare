@@ -31,6 +31,8 @@ counters:
     selector: toner_cyan
     field: life_percent
     threshold: 10
+    unit: "%"
+    level: remaining
     description:
       fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » de la cartouche cyan."
       en: "EWS « Supplies Status » page: the « Remaining life » of the cyan cartridge."
@@ -44,6 +46,8 @@ counters:
     selector: toner_magenta
     field: life_percent
     threshold: 10
+    unit: "%"
+    level: remaining
     description:
       fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » de la cartouche magenta."
       en: "EWS « Supplies Status » page: the « Remaining life » of the magenta cartridge."
@@ -57,6 +61,8 @@ counters:
     selector: toner_yellow
     field: life_percent
     threshold: 10
+    unit: "%"
+    level: remaining
     description:
       fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » de la cartouche jaune."
       en: "EWS « Supplies Status » page: the « Remaining life » of the yellow cartridge."
@@ -70,6 +76,8 @@ counters:
     selector: toner_black
     field: life_percent
     threshold: 10
+    unit: "%"
+    level: remaining
     description:
       fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » de la cartouche noire."
       en: "EWS « Supplies Status » page: the « Remaining life » of the black cartridge."
@@ -83,6 +91,8 @@ counters:
     selector: maintenance_kit
     field: life_percent
     threshold: 10
+    unit: "%"
+    level: remaining
     description:
       fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » du kit de maintenance (fuseur, rouleaux, séparateur)."
       en: "EWS « Supplies Status » page: the « Remaining life » of the maintenance kit (fuser, rollers, separator)."

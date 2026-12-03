@@ -63,6 +63,20 @@ class WriteStrategy(str, Enum):
     NONE = "none"
 
 
+class LevelSense(str, Enum):
+    """What a percentage counter means.
+
+    A gauge cannot be drawn without it: 10 % of a new toner cartridge
+    is good news, and 10 % of a waste pad left is bad news. The two
+    numbers look the same and mean the opposite.
+    """
+
+    #: 100 % is a brand-new part.
+    REMAINING = "remaining"
+    #: 100 % is a part at the end of its life.
+    CONSUMED = "consumed"
+
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -130,6 +144,8 @@ class CounterSpec(StrictModel):
     kind: CounterKind
     description: dict[str, str] = Field(default_factory=dict)
     unit: str | None = None
+    #: How to read a percentage: the life left, or the life used.
+    level: LevelSense | None = None
 
     # Byte-oriented counters (EEPROM / FLASH)
     offset: int | None = None
