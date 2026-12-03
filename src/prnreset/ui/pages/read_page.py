@@ -3,8 +3,9 @@
 
 """Counter reading page.
 
-Shows the counters of the connected printer and lets the user trigger a reset
-(one counter at a time, always through the safety policy).
+Shows the counters of the connected printer, the raw maintenance memory
+(the "BIOS" of the machine) and the modifications a reset would make,
+before anything is written.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -22,16 +24,20 @@ from PySide6.QtWidgets import (
 )
 
 from prnreset.core import i18n
+from prnreset.core.driver import Driver
+from prnreset.core.plan import MaintenancePlan
 from prnreset.core.session import PrinterSession
 from prnreset.core.transport import TransportError
 from prnreset.ui.widgets.counter_card import CounterCard
 from prnreset.ui.widgets.counter_table import CounterTable
+from prnreset.ui.widgets.memory_view import MemoryView
+from prnreset.ui.widgets.plan_table import CellChangeTable, ProposalTable
 
 __all__ = ["ReadPage"]
 
 
 class ReadPage(QWidget):
-    """Read the counters and request a reset."""
+    """Read the counters, show the memory, and request a reset."""
 
     def __init__(self, main_window) -> None:
         super().__init__()
@@ -42,9 +48,9 @@ class ReadPage(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # The page scrolls: with many counters, the cards and the table
-        # together can be taller than the window, and nothing must ever
-        # be clipped at the bottom.
+        # The page scrolls: with many counters, the cards, the plan and the
+        # memory dump together are taller than the window, and nothing must
+        # ever be clipped at the bottom.
         self.content = QWidget()
         self.content.setObjectName("pageContent")
         layout = QVBoxLayout(self.content)
@@ -72,27 +78,75 @@ class ReadPage(QWidget):
         toolbar.addStretch(1)
         layout.addLayout(toolbar)
 
+        self.empty_panel = self._build_empty_panel()
+        layout.addWidget(self.empty_panel)
+
+        self.data_host = QWidget()
+        data = QVBoxLayout(self.data_host)
+        data.setContentsMargins(0, 0, 0, 0)
+        data.setSpacing(10)
+        layout.addWidget(self.data_host)
+
         # The cards: one per counter, with its gauge.
         self.cards_host = QWidget()
         self.cards_layout = QGridLayout(self.cards_host)
         self.cards_layout.setContentsMargins(0, 0, 0, 0)
         self.cards_layout.setSpacing(12)
-        layout.addWidget(self.cards_host)
+        data.addWidget(self.cards_host)
 
-        self.counter_table = CounterTable()
-        self.counter_table.reset_requested = self.request_reset
-
-        # The confirmations come before the technical table: they guard
-        # the reset buttons of the cards, so they must stay in view, while
-        # the table is only the detailed view and may sit lower.
+        # The confirmations come before the technical tables: they guard
+        # the reset buttons of the cards, so they must stay in view.
         self.physical_check = QCheckBox(i18n.t("read.physical_replaced"))
         self.physical_check.setToolTip(i18n.t("read.physical_replaced_tip"))
-        layout.addWidget(self.physical_check)
+        data.addWidget(self.physical_check)
 
         self.leased_check = QCheckBox(i18n.t("read.leased_device"))
-        layout.addWidget(self.leased_check)
+        data.addWidget(self.leased_check)
 
-        layout.addWidget(self.counter_table)
+        # What a reset would do, counter by counter.
+        self.plan_title = QLabel(i18n.t("read.plan.title"))
+        self.plan_title.setObjectName("sectionTitle")
+        data.addWidget(self.plan_title)
+
+        self.plan_hint = QLabel(i18n.t("read.plan.hint_dry"))
+        self.plan_hint.setObjectName("pageSubtitle")
+        self.plan_hint.setWordWrap(True)
+        data.addWidget(self.plan_hint)
+
+        self.proposal_table = ProposalTable()
+        data.addWidget(self.proposal_table)
+
+        self.plan_summary = QLabel("")
+        self.plan_summary.setObjectName("planSummary")
+        self.plan_summary.setWordWrap(True)
+        data.addWidget(self.plan_summary)
+
+        # The raw memory, then the cells the plan touches.
+        self.memory_title = QLabel(i18n.t("read.memory.title"))
+        self.memory_title.setObjectName("sectionTitle")
+        data.addWidget(self.memory_title)
+
+        self.memory_hint = QLabel(i18n.t("read.memory.hint_empty"))
+        self.memory_hint.setObjectName("pageSubtitle")
+        self.memory_hint.setWordWrap(True)
+        data.addWidget(self.memory_hint)
+
+        self.memory_view = MemoryView()
+        data.addWidget(self.memory_view)
+
+        self.cell_table = CellChangeTable()
+        data.addWidget(self.cell_table)
+
+        self.memory_detail = QLabel("")
+        self.memory_detail.setObjectName("memoryDetail")
+        self.memory_detail.setWordWrap(True)
+        self.memory_detail.setVisible(False)
+        data.addWidget(self.memory_detail)
+
+        # The detailed view of every counter, identifier and source.
+        self.counter_table = CounterTable()
+        self.counter_table.reset_requested = self.request_reset
+        data.addWidget(self.counter_table)
 
         self.status = QLabel("")
         self.status.setObjectName("pageStatus")
@@ -109,21 +163,54 @@ class ReadPage(QWidget):
         outer.addWidget(scroll)
 
         layout.addStretch(1)
+        self._show_empty_state()
+
+    def _build_empty_panel(self) -> QFrame:
+        panel = QFrame()
+        panel.setObjectName("emptyState")
+        panel.setFrameShape(QFrame.NoFrame)
+
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(8)
+
+        title = QLabel(i18n.t("read.empty_title"))
+        title.setObjectName("emptyTitle")
+        layout.addWidget(title)
+
+        body = QLabel(i18n.t("read.empty_body"))
+        body.setObjectName("emptyBody")
+        body.setWordWrap(True)
+        layout.addWidget(body)
+
+        self.empty_button = QPushButton(i18n.t("action.go_detect"))
+        self.empty_button.setObjectName("primaryButton")
+        self.empty_button.setCursor(Qt.PointingHandCursor)
+        self.empty_button.clicked.connect(lambda: self.main_window.set_page(0))
+        layout.addWidget(self.empty_button, 0, Qt.AlignLeft)
+
+        return panel
 
     def set_session(self, session: PrinterSession | None) -> None:
         self.session = session
+        self.refresh_button.setEnabled(session is not None)
+        self.backup_button.setEnabled(session is not None)
         if session is not None:
             self.subtitle.setText(i18n.t("read.subtitle_device", device=session.device.description))
+            self.empty_panel.setVisible(False)
+            self.data_host.setVisible(True)
+        else:
+            self.subtitle.setText(i18n.t("read.subtitle"))
+            self._show_empty_state()
         self.refresh()
 
     def refresh(self) -> None:
         if self.session is None:
-            self.counter_table.populate(self._empty_manifest(), [])
-            self._clear_cards()
-            self._show_status(i18n.t("read.no_session"))
+            self._show_empty_state()
             return
         try:
             readings = self.session.refresh_counters()
+            plan = self.session.maintenance_plan()
         except TransportError as exc:
             self._show_status(str(exc))
             return
@@ -132,12 +219,20 @@ class ReadPage(QWidget):
         self.status.setVisible(bool(self.status.text()))
         self.counter_table.populate(self.session.manifest, readings)
         self._populate_cards(readings)
-        # The cards and the table change the height of the page: run the
+        self._populate_plan(plan)
+        # The cards and the tables change the height of the page: run the
         # layout now, otherwise the widgets below keep the geometry they
-        # had before the table was sized and overlap it.
+        # had before the tables were sized and overlap them.
         layout = self.content.layout()
         if layout is not None:
             layout.activate()
+
+    def _show_empty_state(self) -> None:
+        """No connection: explain what to do instead of showing a hole."""
+        self.empty_panel.setVisible(True)
+        self.data_host.setVisible(False)
+        self._clear_cards()
+        self._show_status("")
 
     def _show_status(self, text: str) -> None:
         """Show a message, or collapse the label when there is nothing to say."""
@@ -179,6 +274,61 @@ class ReadPage(QWidget):
             self.cards_layout.addWidget(card, index // columns, index % columns)
         for column in range(columns):
             self.cards_layout.setColumnStretch(column, 1)
+
+    def _populate_plan(self, plan: MaintenancePlan) -> None:
+        if self.session is None:
+            return
+
+        self.proposal_table.populate(plan, self.session.manifest)
+        self.plan_hint.setText(
+            i18n.t("read.plan.hint_live")
+            if not self.session.policy.dry_run
+            else i18n.t("read.plan.hint_dry")
+        )
+
+        if plan.storage_available:
+            self.memory_view.setVisible(True)
+            self.memory_view.set_plan(plan)
+            self.cell_table.populate(plan)
+            self.memory_hint.setText(
+                i18n.t(
+                    "read.memory.hint",
+                    count=len(plan.payload),
+                    base=f"0x{plan.base:04X}",
+                )
+            )
+            self.memory_detail.setVisible(False)
+            if plan.changed_count:
+                self.plan_summary.setText(
+                    i18n.t(
+                        "read.plan.summary",
+                        counters=len(plan.proposed_counters),
+                        cells=plan.changed_count,
+                    )
+                )
+            else:
+                self.plan_summary.setText(i18n.t("read.plan.no_effective_changes"))
+        else:
+            self.memory_view.setVisible(False)
+            self.memory_view.clear_plan()
+            self.cell_table.populate(plan)
+            self.memory_hint.setText(i18n.t("read.memory.unavailable_body"))
+            driver = self.session.driver
+            if type(driver).read_storage is Driver.read_storage:
+                # The driver has no raw-storage reader at all: say so in
+                # French, instead of showing the English exception text.
+                self.memory_detail.setText(
+                    i18n.t(
+                        "read.memory.unsupported_driver",
+                        brand=self.session.manifest.brand.capitalize(),
+                    )
+                )
+            elif plan.reason:
+                self.memory_detail.setText(i18n.t("read.memory.technical", reason=plan.reason))
+            else:
+                self.memory_detail.setText("")
+            self.memory_detail.setVisible(bool(self.memory_detail.text()))
+            self.plan_summary.setText(i18n.t("read.plan.no_automatic_change"))
 
     def take_backup(self) -> None:
         if self.session is None:
@@ -233,14 +383,3 @@ class ReadPage(QWidget):
         else:
             self._show_status(i18n.t("read.reset_failed", error=outcome.message or counter_id))
         self.refresh()
-
-    @staticmethod
-    def _empty_manifest():
-        from prnreset.core.models import PrinterManifest
-
-        return PrinterManifest(
-            id="empty",
-            brand="",
-            model="",
-            display_name="",
-        )

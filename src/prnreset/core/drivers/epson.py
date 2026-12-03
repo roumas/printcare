@@ -56,6 +56,7 @@ from prnreset.core.epson_ctrl import (
 )
 from prnreset.core.epson_db import EpsonModelProfile, database
 from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
+from prnreset.core.plan import CellChange, MaintenancePlan
 from prnreset.core.transport import ProtocolError, Transport, TransportError
 
 __all__ = ["EPSON_VID", "SERVICE_MODE_PIDS", "EpsonDriver"]
@@ -269,6 +270,75 @@ class EpsonDriver(Driver):
         for address, value in cells.items():
             blob[address - low] = value & 0xFF
         return bytes(blob)
+
+    def storage_base(self) -> int:
+        """The address of the first byte of the last storage dump."""
+        return self._window[0] if self._window[0] else 0
+
+    def maintenance_plan(
+        self, transport: Transport, readings: list[CounterReading]
+    ) -> MaintenancePlan:
+        """The reset map of the model, applied to a read-only dump.
+
+        Epson resets a *set* of cells, not one counter: the map is shown in
+        full so the user sees every byte the write would touch, and the
+        interface can tell which cells are already at their target.
+        """
+        plan = MaintenancePlan(model=self.manifest.display_name)
+
+        try:
+            profile = self._require_profile(transport)
+            payload = self.read_storage(transport)
+        except TransportError as exc:
+            plan.reason = str(exc)
+            plan.counters = self.counter_proposals(readings, {}, False)
+            return plan
+
+        plan.storage_available = True
+        plan.payload = payload
+        plan.base = self.storage_base()
+        base = plan.base
+        planned = bytearray(payload)
+        changes: list[CellChange] = []
+
+        for address, value in sorted(profile.reset.items()):
+            index = address - base
+            if not 0 <= index < len(planned):
+                continue
+            before = planned[index]
+            after = value & 0xFF
+            if before == after:
+                continue
+            changes.append(CellChange(address, before, after, "reset"))
+            planned[index] = after
+
+        for address, mask in sorted(profile.commit.items()):
+            index = address - base
+            if not 0 <= index < len(planned):
+                continue
+            before = planned[index]
+            after = before & mask
+            if before == after:
+                continue
+            changes.append(CellChange(address, before, after, "flag"))
+            planned[index] = after
+
+        plan.changes = tuple(changes)
+
+        cells = {base + index: planned[index] for index in range(len(planned))}
+        proposed: dict[str, Any] = {}
+        for counter in self.manifest.counters:
+            known = profile.counter(counter.id)
+            if known is not None:
+                proposed[counter.id] = known.decode(cells)
+            elif counter.cell_addresses:
+                raw = bytes(
+                    (cells.get(address, 0) & 0xFF) for address in reversed(counter.cell_addresses)
+                )
+                proposed[counter.id] = int.from_bytes(raw, "big")
+
+        plan.counters = self.counter_proposals(readings, proposed, True)
+        return plan
 
     def decode_storage_values(self, payload: bytes) -> dict[str, Any]:
         """Decode the manifest counters out of a storage blob."""

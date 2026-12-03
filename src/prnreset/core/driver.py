@@ -30,6 +30,7 @@ from prnreset.core.models import (
     PrinterManifest,
     WriteStrategy,
 )
+from prnreset.core.plan import CellChange, CounterProposal, MaintenancePlan
 from prnreset.core.safety import SafetyPolicy, WriteRequest
 from prnreset.core.transport import Transport, TransportError
 
@@ -415,6 +416,91 @@ class Driver(abc.ABC):
         raise TransportError(
             f"driver for {self.brand!r} cannot read the raw maintenance storage yet"
         )
+
+    def storage_base(self) -> int:
+        """The memory address of the first byte of :meth:`read_storage`."""
+        return 0
+
+    # ---------------------------------------------------------------- plan
+
+    def maintenance_plan(
+        self,
+        transport: Transport,
+        readings: list[CounterReading],
+    ) -> MaintenancePlan:
+        """Describe what a reset would change, without writing anything.
+
+        The generic implementation reads the raw storage when the driver
+        can, then derives the changes from the manifest's explicit write
+        offsets. Drivers that know the model's reset map override it.
+        """
+        plan = MaintenancePlan(model=self.manifest.display_name)
+        payload: bytes | None = None
+        try:
+            payload = self.read_storage(transport)
+        except TransportError as exc:
+            plan.reason = str(exc)
+
+        proposed: dict[str, Any] = {}
+        if payload is not None:
+            plan.storage_available = True
+            plan.base = self.storage_base()
+            plan.payload = payload
+            planned = bytearray(payload)
+            changes: list[CellChange] = []
+            for counter in self.manifest.counters:
+                if counter.kind not in (CounterKind.EEPROM, CounterKind.FLASH):
+                    continue
+                offset = counter.write_offset
+                value = counter.write_value
+                if offset is None or value is None:
+                    continue
+                index = offset - plan.base
+                if not 0 <= index < len(planned):
+                    continue
+                before = planned[index]
+                after = value & 0xFF
+                if before == after:
+                    continue
+                changes.append(CellChange(offset, before, after, "write"))
+                planned[index] = after
+            plan.changes = tuple(changes)
+            if changes:
+                proposed = self.decode_storage_values(bytes(planned))
+
+        plan.counters = self.counter_proposals(readings, proposed, plan.storage_available)
+        return plan
+
+    def counter_proposals(
+        self,
+        readings: list[CounterReading],
+        proposed: dict[str, Any],
+        storage_available: bool,
+    ) -> tuple[CounterProposal, ...]:
+        """One proposal per manifest counter.
+
+        A counter with no planned change keeps its current value: the
+        interface then says it is unchanged instead of inventing a reset.
+        Counters that are not byte-addressed have no proposal at all.
+        """
+        reading_map = {reading.counter_id: reading for reading in readings}
+        proposals: list[CounterProposal] = []
+        for counter in self.manifest.counters:
+            reading = reading_map.get(counter.id)
+            current = None if reading is None else reading.value
+            value: Any = None
+            if storage_available and counter.kind in (CounterKind.EEPROM, CounterKind.FLASH):
+                value = proposed.get(counter.id, current)
+            proposals.append(
+                CounterProposal(
+                    counter_id=counter.id,
+                    kind=counter.kind.value,
+                    current=current,
+                    proposed=value,
+                    writable=counter.writable and self.supports_write,
+                )
+            )
+        return tuple(proposals)
 
     def restore(self, transport: Transport, backup: Backup) -> bool:
         """Write a previously captured payload back. Overridden by drivers."""

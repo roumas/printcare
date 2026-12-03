@@ -565,3 +565,50 @@ QLabel#warningTitle {
 QLabel#warningBody {
     color: #59616f;
 }
+
+/* ----------------------------------------------------- read page details */
+
+QLabel#sectionTitle {
+    font-size: 12pt;
+    font-weight: 700;
+    color: #1f2430;
+    margin-top: 8px;
+}
+
+QLabel#planSummary {
+    color: #1d4ed8;
+    background-color: #eef4ff;
+    border: 1px solid #dbe6fb;
+    border-radius: 8px;
+    padding: 8px 12px;
+}
+
+QLabel#memoryDetail {
+    color: #8b93a1;
+    font-size: 8.5pt;
+}
+
+QFrame#emptyState {
+    background-color: #ffffff;
+    border: 1px solid #e3e7ee;
+    border-left: 4px solid #2563eb;
+    border-radius: 10px;
+}
+
+QLabel#emptyTitle {
+    font-size: 14pt;
+    font-weight: 700;
+    color: #16181d;
+}
+
+QLabel#emptyBody {
+    color: #59616f;
+}
+
+QTextBrowser#memoryView {
+    background-color: #ffffff;
+    color: #16181d;
+    border: 1px solid #e3e7ee;
+    border-radius: 10px;
+    padding: 8px;
+}

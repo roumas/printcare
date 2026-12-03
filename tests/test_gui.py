@@ -80,6 +80,110 @@ def test_the_home_button_is_only_active_away_from_home(window) -> None:
     assert window.stack.currentIndex() == 0
 
 
+def test_the_read_page_explains_an_empty_session(window) -> None:
+    page = window.read_page
+    window.set_page(1)
+
+    assert not page.empty_panel.isHidden()
+    assert page.data_host.isHidden()
+
+    page.empty_button.click()
+    assert window.stack.currentIndex() == 0
+
+
+def test_the_read_page_shows_the_memory_and_the_proposed_changes(window) -> None:
+    from types import SimpleNamespace
+
+    from prnreset.core.driver import CounterReading
+    from prnreset.core.plan import CellChange, CounterProposal, MaintenancePlan
+    from prnreset.core.safety import SafetyPolicy
+
+    class Session:
+        def __init__(self, manifest, plan) -> None:
+            self.manifest = manifest
+            self.plan = plan
+            self.policy = SafetyPolicy()
+            self.device = SimpleNamespace(description="Imprimante de test")
+
+        def refresh_counters(self):
+            return [
+                CounterReading("main_waste", 24.38),
+                CounterReading("borderless_waste", 0.07),
+            ]
+
+        def maintenance_plan(self):
+            return self.plan
+
+    manifest = window.registry.require("epson.et-2750")
+    plan = MaintenancePlan(
+        model="Epson ET-2750",
+        base=0x10,
+        payload=bytes([0, 12, 8, 2]),
+        changes=(CellChange(0x11, 12, 0, "reset"),),
+        counters=(
+            CounterProposal("main_waste", "eeprom", 24.38, 0.0, True),
+            CounterProposal("borderless_waste", "eeprom", 0.07, 0.0, True),
+        ),
+        storage_available=True,
+    )
+
+    page = window.read_page
+    page.set_session(Session(manifest, plan))
+
+    assert page.empty_panel.isHidden()
+    assert not page.data_host.isHidden()
+    assert page.proposal_table.table.rowCount() == 2
+    html = page.memory_view.toHtml().lower()
+    assert "fde68a" in html
+    assert "0c" in html
+    assert page.plan_summary.text() == i18n.t(
+        "read.plan.summary",
+        counters=2,
+        cells=1,
+    )
+
+
+def test_the_memory_view_says_why_a_model_has_no_dump(window) -> None:
+    from prnreset.core.plan import MaintenancePlan
+
+    page = window.read_page
+    page.memory_view.set_plan(MaintenancePlan(reason="pas de mémoire"))
+    assert page.memory_view.toPlainText() == ""
+
+
+def test_a_model_without_raw_memory_hides_the_dump(window) -> None:
+    from types import SimpleNamespace
+
+    from prnreset.core.driver import get_driver
+    from prnreset.core.plan import MaintenancePlan
+    from prnreset.core.safety import SafetyPolicy
+
+    manifest = window.registry.require("lexmark.cx510de")
+
+    class Session:
+        def __init__(self) -> None:
+            self.manifest = manifest
+            self.driver = get_driver(manifest)
+            self.policy = SafetyPolicy()
+            self.device = SimpleNamespace(description="Lexmark CX510de")
+
+        def refresh_counters(self):
+            return []
+
+        def maintenance_plan(self):
+            return MaintenancePlan(
+                model="Lexmark CX510de",
+                reason="driver for 'lexmark' cannot read the raw maintenance storage yet",
+            )
+
+    page = window.read_page
+    page.set_session(Session())
+
+    assert page.memory_view.isHidden()
+    assert "Lexmark" in page.memory_detail.text()
+    assert "cannot read" not in page.memory_detail.text()
+
+
 def test_manifests_are_registered(window) -> None:
     assert len(window.registry.manifests) >= 4
     assert not window.registry.report.errors

@@ -21,6 +21,7 @@ from prnreset.core.epson_snmp import EpsonCtrlSnmpTransport
 from prnreset.core.epson_usb import EpsonCtrlUsbTransport
 from prnreset.core.http import HttpTransport
 from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
+from prnreset.core.plan import MaintenancePlan
 from prnreset.core.safety import SafetyPolicy
 from prnreset.core.snmp import SnmpTransport
 from prnreset.core.tcp import TcpTransport
@@ -177,6 +178,17 @@ class PrinterSession:
             if item.counter_id == counter_id:
                 return item
         return None
+
+    def maintenance_plan(self) -> MaintenancePlan:
+        """Read the maintenance memory and describe the reset it implies.
+
+        The plan is read-only. It uses the counters already read by
+        :meth:`refresh_counters`, so the storage dump does not cost a
+        second round-trip per cell.
+        """
+        if not self.readings:
+            self.refresh_counters()
+        return self.driver.maintenance_plan(self.transport, self.readings)
 
     # -------------------------------------------------------------- backup
 
