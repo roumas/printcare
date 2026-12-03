@@ -67,6 +67,58 @@ _VIRTUAL_ADAPTERS = (
 #: several minutes of probing.
 _MAX_HOSTS = 512
 
+#: The families whose network firmware understands PJL on port 9100.
+#:
+#: PJL is safe on those: the printer parses the request and answers it.
+#: The list is a whitelist because the opposite case is expensive — an
+#: inkjet has no PJL interpreter, so it treats whatever arrives on 9100
+#: as a print job. A blind ``@PJL INFO ID`` therefore comes out of an
+#: Epson as a page of text, which is exactly what this list prevents.
+_PJL_FAMILIES = (
+    "hp",
+    "hewlett",
+    "laserjet",
+    "lexmark",
+    "kyocera",
+    "ricoh",
+    "xerox",
+    "brother",
+    "samsung",
+    "dell",
+    "konica",
+    "minolta",
+    "sharp",
+    "toshiba",
+    "oki",
+    "canon",
+    "imagerunner",
+    "imageclass",
+    "workcentre",
+    "workcenter",
+)
+
+#: Markers of an inkjet, or of a family known to print raw 9100 data.
+#: They are checked before :data:`_PJL_FAMILIES`, so a description that
+#: carries both (a Canon PIXMA, say) is still refused.
+_INKJET_MARKERS = (
+    "epson",
+    "inkjet",
+    "pixma",
+    "maxify",
+    "imageprograf",
+    "stylus",
+    "ecotank",
+    "workforce",
+    "expression",
+    "surecolor",
+    "deskjet",
+    "officejet",
+    "envy",
+    "mfc-j",
+    "dcp-j",
+    "hl-j",
+)
+
 
 @dataclass
 class DiscoveredDevice:
@@ -287,8 +339,36 @@ def discover_snmp(
     return found
 
 
-def probe_host(host: str, port: int = 9100, timeout: float = 1.5) -> DiscoveredDevice | None:
-    """Probe one host with a PJL identity request over TCP."""
+def probe_host(
+    host: str,
+    port: int = 9100,
+    timeout: float = 1.5,
+    *,
+    description: str | None = None,
+    allow_unknown: bool = False,
+) -> DiscoveredDevice | None:
+    """Probe one host with a PJL identity request over TCP.
+
+    PJL is only sent to a host that has already identified itself as a
+    PJL printer. The request is plain text on port 9100, and a printer
+    without a PJL interpreter prints it instead of answering: this is how
+    a scan used to leave a page of ``@PJL INFO ID`` in an Epson.
+
+    The host is identified through SNMP ``sysDescr`` first. When it does
+    not answer — or answers with an inkjet family — the port is never
+    opened. ``description`` lets a caller that already knows the
+    ``sysDescr`` skip the extra round-trip. ``allow_unknown`` is reserved
+    for an explicit, user-requested probe; the automatic scan never sets
+    it.
+    """
+    if description is None:
+        description = _snmp_description(host, timeout=timeout)
+    if description:
+        if not _speaks_pjl(description):
+            return None
+    elif not allow_unknown:
+        return None
+
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
             sock.settimeout(timeout)
@@ -321,6 +401,36 @@ def probe_host(host: str, port: int = 9100, timeout: float = 1.5) -> DiscoveredD
         product=model,
         identity=identity,
     )
+
+
+def _snmp_description(
+    host: str,
+    *,
+    community: str = "public",
+    snmp_port: int = 161,
+    timeout: float = 1.5,
+) -> str:
+    """The ``sysDescr`` of a host, or an empty string when it does not answer."""
+    from prnreset.core.snmp import SnmpError, SnmpTransport
+
+    transport = SnmpTransport(
+        host,
+        community=community,
+        port=snmp_port,
+        timeout=timeout,
+    )
+    try:
+        return transport.model_name()
+    except (SnmpError, TransportError, OSError):
+        return ""
+
+
+def _speaks_pjl(description: str) -> bool:
+    """Whether the description names a family whose 9100 port parses PJL."""
+    text = description.lower()
+    if any(marker in text for marker in _INKJET_MARKERS):
+        return False
+    return any(marker in text for marker in _PJL_FAMILIES)
 
 
 def probe_http_host(

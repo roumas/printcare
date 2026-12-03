@@ -169,3 +169,118 @@ def test_the_scan_can_be_cancelled() -> None:
 
     assert found == []
     assert calls == []
+
+
+# ------------------------------------------------------------ PJL safety
+
+
+class _FakeSocket:
+    """A socket that records what was sent and replays canned answers."""
+
+    def __init__(self, answers: list[bytes]) -> None:
+        self.answers = list(answers)
+        self.sent: list[bytes] = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info) -> bool:
+        return False
+
+    def settimeout(self, timeout: float) -> None:
+        pass
+
+    def sendall(self, data: bytes) -> None:
+        self.sent.append(data)
+
+    def recv(self, size: int) -> bytes:
+        return self.answers.pop(0) if self.answers else b""
+
+
+def test_an_epson_is_never_sent_a_pjl_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The Epson firmware has no PJL interpreter: port 9100 is print data,
+    # so the identity request would come out of the printer on paper.
+    opened: list[tuple] = []
+
+    monkeypatch.setattr(
+        discovery,
+        "_snmp_description",
+        lambda host, **kwargs: "EPSON Built-in 11b/g/n & 10/100 Print Server",
+    )
+    monkeypatch.setattr(
+        discovery.socket,
+        "create_connection",
+        lambda *args, **kwargs: opened.append(args),
+    )
+
+    assert discovery.probe_host("192.168.0.40") is None
+    assert opened == []
+
+
+def test_an_unidentified_host_is_not_sent_a_pjl_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[tuple] = []
+
+    monkeypatch.setattr(discovery, "_snmp_description", lambda host, **kwargs: "")
+    monkeypatch.setattr(
+        discovery.socket,
+        "create_connection",
+        lambda *args, **kwargs: opened.append(args),
+    )
+
+    assert discovery.probe_host("192.168.0.99") is None
+    assert opened == []
+
+
+def test_an_inkjet_family_is_refused_even_when_canon_is_in_the_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A Canon PIXMA would match the "canon" family: the inkjet marker
+    # must win.
+    opened: list[tuple] = []
+
+    monkeypatch.setattr(
+        discovery,
+        "_snmp_description",
+        lambda host, **kwargs: "Canon PIXMA G3411",
+    )
+    monkeypatch.setattr(
+        discovery.socket,
+        "create_connection",
+        lambda *args, **kwargs: opened.append(args),
+    )
+
+    assert discovery.probe_host("192.168.0.50") is None
+    assert opened == []
+
+
+def test_a_known_laser_is_probed_and_identified(monkeypatch: pytest.MonkeyPatch) -> None:
+    socket = _FakeSocket([b'@PJL INFO ID\r\n"Lexmark CX510de"\r\n', b""])
+    monkeypatch.setattr(
+        discovery,
+        "_snmp_description",
+        lambda host, **kwargs: "Lexmark CX510de version NH63.GM.N639 kernel 3.0.0 All-N-1",
+    )
+    monkeypatch.setattr(discovery.socket, "create_connection", lambda *a, **k: socket)
+
+    device = discovery.probe_host("192.168.0.48")
+
+    assert device is not None
+    assert device.kind == "tcp"
+    assert device.product == "Lexmark CX510de"
+    assert socket.sent == [discovery.pjl.info_id()]
+
+
+def test_an_explicit_probe_may_reach_an_unidentified_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    socket = _FakeSocket([b'@PJL INFO ID\r\n"Lexmark CX510de"\r\n', b""])
+    monkeypatch.setattr(discovery, "_snmp_description", lambda host, **kwargs: "")
+    monkeypatch.setattr(discovery.socket, "create_connection", lambda *a, **k: socket)
+
+    assert discovery.probe_host("192.168.0.48") is None
+    assert socket.sent == []
+
+    device = discovery.probe_host("192.168.0.48", allow_unknown=True)
+
+    assert device is not None
+    assert socket.sent == [discovery.pjl.info_id()]
