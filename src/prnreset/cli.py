@@ -111,31 +111,63 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 
 def _cmd_database_models(args: argparse.Namespace) -> int:
-    """List the models of the Epson maintenance database."""
-    from prnreset.core.epson_db import database
-
-    db = database()
+    """List the models of the maintenance databases."""
     query = (args.search or "").strip()
-    profiles = db.search(query) if query else [db.get(name) for name in db.names]
-    profiles = [profile for profile in profiles if profile is not None]
+    brand = (args.brand or "all").lower()
 
-    if not profiles:
+    shown = 0
+
+    if brand in ("all", "epson"):
+        from prnreset.core.epson_db import database
+
+        db = database()
+        profiles = db.search(query) if query else [db.get(name) for name in db.names]
+        profiles = [profile for profile in profiles if profile is not None]
+        shown += len(profiles)
+
+        table = Table(title=f"Epson maintenance database — {len(profiles)} model(s)")
+        table.add_column("Model")
+        table.add_column("Counters")
+        table.add_column("Read key")
+        table.add_column("Source")
+        for profile in profiles:
+            table.add_row(
+                profile.name,
+                ", ".join(counter.id for counter in profile.counters) or "-",
+                profile.read_key.hex(),
+                profile.source,
+            )
+        console.print(table)
+
+    if brand in ("all", "canon"):
+        from prnreset.core.canon_db import database as canon_database
+
+        canon_db = canon_database()
+        canon_profiles = (
+            canon_db.search(query) if query else [canon_db.get(name) for name in canon_db.names]
+        )
+        canon_profiles = [profile for profile in canon_profiles if profile is not None]
+        shown += len(canon_profiles)
+
+        table = Table(title=f"Canon service-mode database — {len(canon_profiles)} model(s)")
+        table.add_column("Series")
+        table.add_column("Procedure")
+        table.add_column("Taps")
+        table.add_column("Vendor support")
+        for canon_profile in canon_profiles:
+            procedure = canon_db.procedure(canon_profile.procedure)
+            taps = procedure.taps if procedure is not None else "-"
+            table.add_row(
+                canon_profile.name,
+                canon_profile.procedure,
+                str(taps),
+                ", ".join(canon_profile.support) or "-",
+            )
+        console.print(table)
+
+    if shown == 0:
         console.print(f"[yellow]no model matches {query!r}[/yellow]")
         return 1
-
-    table = Table(title=f"Epson maintenance database — {len(profiles)} model(s)")
-    table.add_column("Model")
-    table.add_column("Counters")
-    table.add_column("Read key")
-    table.add_column("Source")
-    for profile in profiles:
-        table.add_row(
-            profile.name,
-            ", ".join(counter.id for counter in profile.counters) or "-",
-            profile.read_key.hex(),
-            profile.source,
-        )
-    console.print(table)
     return 0
 
 
@@ -540,9 +572,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_models.add_argument(
         "--database",
         action="store_true",
-        help="list the models of the Epson maintenance database instead",
+        help="list the models of the maintenance databases instead",
     )
     p_models.add_argument("--search", help="filter the database models by name")
+    p_models.add_argument(
+        "--brand",
+        choices=("all", "epson", "canon"),
+        default="all",
+        help="which maintenance database to list (default: all)",
+    )
     p_models.set_defaults(func=cmd_models)
 
     p_show = sub.add_parser("show", help="show a model manifest")

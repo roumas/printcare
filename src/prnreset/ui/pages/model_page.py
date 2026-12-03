@@ -11,9 +11,11 @@ Two sources are listed side by side:
 
 * the **hand-written manifests**, which describe a model thoroughly —
   physical procedure, labels, warnings;
-* the **Epson maintenance database**, which covers more than 1 200 models
-  in a machine-readable way only. The models it adds are generated on
-  demand, and are flagged as such.
+* the **maintenance databases**, which cover more models in a
+  machine-readable way only. The Epson database knows the protocol
+  parameters of more than 1 200 models; the Canon one knows the
+  service-mode procedure of every Canon family. The models they add are
+  generated on demand, and are flagged as such.
 """
 
 from __future__ import annotations
@@ -34,9 +36,10 @@ from PySide6.QtWidgets import (
 )
 
 from prnreset.core import i18n
+from prnreset.core.canon_db import CanonModelProfile
+from prnreset.core.canon_db import database as canon_database
 from prnreset.core.epson_db import EpsonModelProfile, database
-from prnreset.core.epson_manifest import model_slug
-from prnreset.core.manifest import normalize
+from prnreset.core.manifest import model_slug, normalize
 from prnreset.core.models import PrinterManifest
 
 __all__ = ["ModelsPage"]
@@ -50,6 +53,7 @@ COL_ID = 5
 
 SOURCE_MANIFEST = "manifest"
 SOURCE_DATABASE = "database"
+SOURCE_CANON_DATABASE = "canon-database"
 
 
 class ModelsPage(QWidget):
@@ -152,11 +156,15 @@ class ModelsPage(QWidget):
         self._entries.append((SOURCE_MANIFEST, manifest))
 
     def _add_database_rows(self) -> None:
-        """Add the models of the Epson maintenance database.
+        """Add the models of the maintenance databases.
 
         The models that already have a hand-written manifest are skipped:
         the manifest is the better description.
         """
+        self._add_epson_database_rows()
+        self._add_canon_database_rows()
+
+    def _add_epson_database_rows(self) -> None:
         registry = self.main_window.registry
         db = database()
 
@@ -181,6 +189,33 @@ class ModelsPage(QWidget):
             self.table.setItem(row, COL_SOURCE, QTableWidgetItem(i18n.t("models.source.database")))
             self.table.setItem(row, COL_ID, QTableWidgetItem(f"epson.{model_slug(name)}"))
             self._entries.append((SOURCE_DATABASE, profile))
+
+    def _add_canon_database_rows(self) -> None:
+        """Add the Canon series the service-mode database knows about."""
+        registry = self.main_window.registry
+        db = canon_database()
+
+        described = {
+            normalize(manifest.model)
+            for manifest in registry.all()
+            if manifest.brand.lower() == "canon"
+        }
+
+        for name in db.names:
+            profile = db.get(name)
+            if profile is None or normalize(name) in described:
+                continue
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self.table.setItem(row, COL_BRAND, QTableWidgetItem("canon"))
+            self.table.setItem(row, COL_MODEL, QTableWidgetItem(profile.display_name))
+            self.table.setItem(row, COL_COUNTERS, QTableWidgetItem("1"))
+            self.table.setItem(row, COL_STATUS, QTableWidgetItem(i18n.t("models.status.database")))
+            self.table.setItem(
+                row, COL_SOURCE, QTableWidgetItem(i18n.t("models.source.canon_database"))
+            )
+            self.table.setItem(row, COL_ID, QTableWidgetItem(f"canon.{model_slug(name)}"))
+            self._entries.append((SOURCE_CANON_DATABASE, profile))
 
     # --------------------------------------------------------------- filter
 
@@ -212,6 +247,8 @@ class ModelsPage(QWidget):
         source, payload = entry
         if source == SOURCE_MANIFEST:
             self._show_manifest_details(payload)  # type: ignore[arg-type]
+        elif source == SOURCE_CANON_DATABASE:
+            self._show_canon_database_details(payload)  # type: ignore[arg-type]
         else:
             self._show_database_details(payload)  # type: ignore[arg-type]
 
@@ -235,6 +272,29 @@ class ModelsPage(QWidget):
             lines.append(i18n.t("models.details.service_mode"))
             for step in manifest.service_mode.steps:
                 lines.append(f"  - {step.get(lang) or step.get('en', '')}")
+        self.details.setPlainText("\n".join(lines))
+
+    def _show_canon_database_details(self, profile: CanonModelProfile) -> None:
+        lang = i18n.current_language()
+        db = canon_database()
+        procedure = db.procedure(profile.procedure)
+
+        lines = [
+            profile.display_name,
+            "",
+            i18n.t("models.details.source"),
+            f"  - {i18n.t('models.source.canon_database')}",
+        ]
+        if procedure is not None:
+            lines.append(f"  - {i18n.t('models.details.taps')}: {procedure.taps}")
+            lines.append("")
+            lines.append(i18n.t("models.details.procedure"))
+            for step in procedure.steps:
+                lines.append(f"  - {step.get(lang) or step.get('en', '')}")
+        if profile.support:
+            lines.append("")
+            lines.append(i18n.t("models.details.support"))
+            lines.append(f"  - {', '.join(profile.support)}")
         self.details.setPlainText("\n".join(lines))
 
     def _show_database_details(self, profile: EpsonModelProfile) -> None:

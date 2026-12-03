@@ -34,7 +34,7 @@ updates.
 
 ### Coverage
 
-The Epson maintenance parameters of **1 346 models** are shipped in two
+**Epson.** The maintenance parameters of **1 346 models** are shipped in two
 machine-readable databases, merged and cross-validated at load time: the
 parameters that decide what gets written to the printer — the EEPROM read key,
 the write key and the reset map — agree between the two independent upstream
@@ -44,6 +44,22 @@ manifest is generated on the fly for the models that do not have one yet.
 
 See [docs/research/epson-counter-decoding.md](docs/research/epson-counter-decoding.md)
 for how the counters are decoded and why.
+
+**Canon.** The **service-mode entry procedure** of the seven Canon families
+and the vendor protocol capabilities of **43 series** are shipped in
+`resources/db/canon.json`. The procedure is the part that decides whether the
+repair goes well: the number of button taps counts exactly, and a wrong count
+starts a mode that *looks* like service mode but answers nothing.
+
+**Canon has no write path yet, and this is deliberate.** Canon's maintenance
+protocol is obfuscated, and the register that holds the absorber counter has
+not been identified in a portable way: the counter cannot be read back after a
+write. This project's safety model requires a verified read-back after every
+write, so it does not offer a Canon reset yet. The counter is declared and
+labelled, and marked as not reachable — plainly, in the interface.
+
+See [docs/research/canon-service-mode.md](docs/research/canon-service-mode.md)
+for the transport, the handshake, the cipher and what is still missing.
 
 ## Design principles
 
@@ -134,7 +150,9 @@ Administrator. `prnreset doctor` prints the exact steps, and
 
 ```powershell
 prnreset models                                  # list supported models
+prnreset models --database --brand canon         # list the maintenance databases
 prnreset show et-2750                           # full manifest of a model
+prnreset show g6020                             # procedure of the Canon G6000 series
 prnreset detect --network 192.168.1.0/24        # find printers
 prnreset read   --device usb:04b8:0106          # read counters
 prnreset backup --device usb:04b8:0106          # capture a backup
@@ -174,6 +192,7 @@ src/prnreset/
 ├── ui/                PySide6 desktop application
 ├── resources/
 │   ├── manifests/     the model database (YAML)
+│   ├── db/            the machine-readable maintenance databases
 │   ├── i18n/          fr.json, en.json
 │   └── style.qss
 └── cli.py

@@ -188,3 +188,71 @@ The decoding conventions — the order of the cells, the big-endian assembly,
 the full scale, and the `<filter>` element that no upstream implementation
 applies — are written down in
 [research/epson-counter-decoding.md](research/epson-counter-decoding.md).
+
+## Canon: the procedure comes from a database too
+
+Canon works the other way round. The thing a repairer needs first is not a
+counter address but the **service-mode entry procedure**, and the upstream
+device catalogue already documents it for every Canon family. It lives in
+`src/prnreset/resources/db/canon.json`:
+
+- `procedures` — the ordered physical steps of each family, in French and in
+  English, with the warnings of the manufacturer and the upstream wording
+  they were transcribed from;
+- `functions` — the vendor operations (the selector and the clear of each
+  waste-ink row);
+- `models` — the series, the procedure that applies to them, and the vendor
+  capabilities (firmware range, cipher method, supported rows).
+
+So a Canon series **already works**: `prnreset show g6020` resolves the G6000
+series and shows its procedure, and the interface generates a manifest for it
+on the fly.
+
+### Adding a series
+
+The catalogue only knows *series*. To map a specific model to its series,
+establish the mapping from a source and add it to `MODEL_ALIASES` in
+`tools/build_canon_db.py`, then regenerate:
+
+```console
+$ python tools/build_canon_db.py --source path/to/ez-reset/devices.xml
+```
+
+### Changing a procedure
+
+The upstream procedures are prose. They are transcribed by hand into the
+`PROCEDURES` table of `tools/build_canon_db.py`, and each transcription
+declares the phrases that must still be found in the upstream English text
+(`expect`). When the upstream catalogue changes a procedure, the build **fails**
+and the transcription is revisited:
+
+```
+$ python tools/build_canon_db.py --source path/to/ez-reset/devices.xml
+ValueError: CANON-SR5: the upstream procedure no longer contains the phrase ...
+```
+
+That guard is the whole point: the machine data is imported, and the human
+layer is checked against it.
+
+### Why there is no write path
+
+Canon's maintenance protocol is obfuscated, and the register that holds the
+absorber counter has not been identified in a portable way — the counter
+cannot be read back after a write. This project's safety model requires a
+verified read-back after every write, so the Canon driver declares
+`supports_write = False` and the generated manifests mark the counter as not
+readable and not writable.
+
+Implementing the write path means implementing the vendor control transfers,
+the session handshake, the cipher and **the read codec of the counter
+register**. The first three are documented in
+[research/canon-service-mode.md](research/canon-service-mode.md); the fourth
+is the open point.
+
+### If you want a Canon model described by hand
+
+Write a YAML manifest in `src/prnreset/resources/manifests/canon/`, as for any
+other brand — it takes precedence over the generated one. It is the right
+place for the labels, the warnings and the details the database cannot know:
+the service-mode USB PID of that model, the threshold of the counter, the
+absorber rows it actually supports.

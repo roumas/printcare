@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 
 from prnreset.core.epson_db import EpsonModelProfile, database
+from prnreset.core.manifest import model_slug as _model_slug
 from prnreset.core.models import (
     CounterKind,
     CounterSpec,
@@ -87,9 +88,7 @@ def model_slug(name: str) -> str:
     ``BX305FW+`` are two different printers, so the ``+`` is spelled out
     rather than dropped.
     """
-    text = name.lower().replace("+", " plus ")
-    slug = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
-    return slug or "model"
+    return _model_slug(name)
 
 
 def _label_for(counter_id: str) -> dict[str, str]:

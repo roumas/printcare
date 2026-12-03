@@ -142,14 +142,60 @@ reset map — always come from the primary database, and the two agree on them
 for every single model. The counters come from the description that knows the
 most cells and the most full scales.
 
+### CiRIP/ez-reset — AGPL-3.0 (Canon catalogue)
+
+- Source: <https://github.com/CiRIP/ez-reset>
+- Upstream file used: `src/ez_reset/devices.xml`
+- Upstream commit used: `13c02c441d147bb01e34b215b5aa824c9f6fa6f1`
+- Copyright (c) 2025–2026 CiRIP
+
+Contribution: the **Canon part of the device catalogue** — the service-mode
+entry procedure of the seven Canon families (`CANON-ST5`, `CANON-SY5`,
+`CANON-SE5`, `CANON-SC5`, `CANON-SH5`, `CANON-SR5`, `CANON-SR6`), and the
+`CANON-IPL` description of the vendor protocol: the command set, the status
+codes, the per-series capabilities (firmware range, cipher method, supported
+absorber rows) and the operation table (the selector and the clear of each
+waste-ink row). Redistributed in
+`src/prnreset/resources/db/canon.json` for 43 Canon series.
+
+The catalogue stores the procedures as prose fragments. They are transcribed
+into ordered, localized steps by `tools/build_canon_db.py`, which refuses to
+regenerate the database when the upstream text no longer contains the phrases
+the transcription was made from.
+
 ### Jesssullivan/canon-megatank-reset — Zlib (code), CC-BY-4.0 (documentation)
 
 - Source: <https://github.com/Jesssullivan/canon-megatank-reset>
 - Copyright (c) 2026 Jess Sullivan
 
-Contribution: the **Canon 5B00 service-mode procedure** (the button
-combination, the serial-entry screen and the error-code semantics) and the
-counter-reset sequence for the Canon MegaTank / G-series models.
+Contribution: the **documentation of the Canon vendor maintenance protocol**,
+as measured on a real PIXMA G6020:
+
+- the **service-mode entry** and the **USB re-enumeration signal** that tells
+  the button sequence was registered (the printer changes identity, for
+  instance from `04a9:1865` to `04a9:12fe`);
+- the **transport** — vendor control transfers on EP0 (`bmRequestType` `0x41`
+  out, `0xC1` in, `bRequest = frame[0]`, `wValue = frame[1] << 8 | frame[2]`,
+  the whole frame verbatim in the data stage) and the Windows `usbprint.sys`
+  IOCTLs `0x220038` / `0x22003c` that carry them;
+- the **session handshake** (`set_session` → `get_keyword` → `set_command` →
+  `get_command`) and the fact that the per-session keyword keys the
+  obfuscation of the frames;
+- the **cipher** — the functor-3 envelope and the functor-2 transform seeded by
+  the bound keyword;
+- the **commit behaviour** — a reset is only committed by a clean power-button
+  shutdown, not by unplugging the printer.
+
+This is written up in `docs/research/canon-service-mode.md`. No code of that
+project was vendored: only its published findings were used, and the
+documentation is redistributed under CC-BY-4.0 attribution, as its
+`LICENSE-docs` requires.
+
+The upstream project also recovered, from a wire capture and independently of
+any catalogue, the `common` waste-ink operation — selector `10 07 7c` then
+clear `0d 00 00`. That pair is exactly what the `CANON-IPL` operation table
+of the `ez-reset` catalogue lists, which is the cross-validation of the whole
+Canon part of this project.
 
 ---
 
@@ -185,13 +231,21 @@ The script embeds the upstream URLs, licences and commit hashes, and writes
 them into the `_meta.provenance` block of the generated file so that the
 provenance travels with the data.
 
+The Canon database is generated the same way:
+
+```console
+$ python tools/build_canon_db.py --source path/to/ez-reset/devices.xml
+```
+
 The two databases can be compared at any time:
 
 ```console
 $ python tools/build_ezreset_db.py --verify
+$ python tools/build_canon_db.py --verify
 ```
 
-The report states, for every model described by both catalogues, whether the
-read key, the write key, the reset map and the counter cells agree. The
+The first report states, for every model described by both catalogues, whether
+the read key, the write key, the reset map and the counter cells agree. The
 parameters that decide what gets written to the printer agree for **every**
-model.
+model. The second report lists the Canon series, the procedure that applies to
+each of them and the vendor operations the catalogue advertises.

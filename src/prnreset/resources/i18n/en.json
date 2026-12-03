@@ -125,8 +125,9 @@
   "models.status.database": "Maintenance database",
   "models.source.manifest": "YAML manifest",
   "models.source.database": "Epson database",
-  "models.include_database": "Include the Epson database",
-  "models.include_database_hint": "Adds the models of the Epson maintenance database, whose parameters are known but whose procedure is not written by hand.",
+  "models.source.canon_database": "Canon database",
+  "models.include_database": "Include the maintenance databases",
+  "models.include_database_hint": "Adds the models of the Epson maintenance database (protocol parameters known) and of the Canon one (documented service-mode procedure), whose description is not written by hand.",
   "models.details.source": "Source:",
   "models.details.read_key": "EEPROM read key",
   "models.details.cells": "cells",
@@ -135,6 +136,9 @@
   "models.details.counters": "Counters:",
   "models.details.vendor": "Vendor control:",
   "models.details.service_mode": "Service mode:",
+  "models.details.procedure": "Procedure:",
+  "models.details.taps": "Number of taps",
+  "models.details.support": "Operations advertised by the manufacturer",
 
   "step.hint": "Hint: {text}",
 

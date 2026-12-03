@@ -125,8 +125,9 @@
   "models.status.database": "Base de maintenance",
   "models.source.manifest": "Manifeste YAML",
   "models.source.database": "Base Epson",
-  "models.include_database": "Inclure la base Epson",
-  "models.include_database_hint": "Ajoute les modèles de la base de maintenance Epson, dont les paramètres sont connus mais la procédure n'est pas décrite à la main.",
+  "models.source.canon_database": "Base Canon",
+  "models.include_database": "Inclure les bases de maintenance",
+  "models.include_database_hint": "Ajoute les modèles des bases de maintenance Epson (paramètres de protocole connus) et Canon (procédure de mode service documentée), dont la description n'est pas rédigée à la main.",
   "models.details.source": "Source :",
   "models.details.read_key": "Clé de lecture EEPROM",
   "models.details.cells": "Cellules",
@@ -135,6 +136,9 @@
   "models.details.counters": "Compteurs :",
   "models.details.vendor": "Contrôle par le fabricant :",
   "models.details.service_mode": "Mode service :",
+  "models.details.procedure": "Procédure :",
+  "models.details.taps": "Nombre d'appuis",
+  "models.details.support": "Opérations annoncées par le fabricant",
 
   "step.hint": "Repère : {text}",
 

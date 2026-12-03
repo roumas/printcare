@@ -156,6 +156,12 @@ class Driver(abc.ABC):
                 return self._read_pjl(transport, counter)
             if counter.kind is CounterKind.HTTP:
                 return self._read_http(counter)
+            if counter.kind is CounterKind.CUSTOM:
+                return CounterReading(
+                    counter_id=counter.id,
+                    value=None,
+                    error="no read path for this counter yet",
+                )
             if counter.kind in (CounterKind.EEPROM, CounterKind.FLASH):
                 return CounterReading(
                     counter_id=counter.id,

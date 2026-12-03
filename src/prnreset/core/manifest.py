@@ -16,6 +16,7 @@ Override rules
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -91,34 +92,43 @@ class Registry:
         return exact + loose
 
     def resolve(self, query: str) -> PrinterManifest | None:
-        """Find the manifest of a model, falling back to the Epson database.
+        """Find the manifest of a model, falling back to the databases.
 
         A YAML manifest always wins: the generated ones only exist so that
-        the models of the maintenance database are usable even when nobody
+        the models of the maintenance databases are usable even when nobody
         has described them by hand yet.
+
+        A manifest identifier (``epson.l3150``, ``canon.g6000-series``) is
+        accepted as well as a model name.
         """
         matches = self.match(query)
         if matches:
             return matches[0]
 
+        from prnreset.core.canon_manifest import canon_manifest
         from prnreset.core.epson_manifest import epson_manifest
 
-        return epson_manifest(query)
+        found = epson_manifest(query) or canon_manifest(query)
+        if found is not None:
+            return found
+        return self.resolve_id(query)
 
     def resolve_id(self, manifest_id: str) -> PrinterManifest | None:
         """Return a manifest by identifier, generating it when needed.
 
-        The models of the Epson maintenance database have an identifier
-        (``epson.l3150``) but no YAML file: they are generated on demand
-        so that they can be addressed like any other manifest.
+        The models of the Epson maintenance database and the Canon series of
+        the service-mode database have an identifier (``epson.l3150``,
+        ``canon.g6000-series``) but no YAML file: they are generated on
+        demand so that they can be addressed like any other manifest.
         """
         manifest = self.manifests.get(manifest_id)
         if manifest is not None:
             return manifest
 
-        from prnreset.core.epson_manifest import generated_manifest
+        from prnreset.core.canon_manifest import generated_manifest as canon_generated
+        from prnreset.core.epson_manifest import generated_manifest as epson_generated
 
-        return generated_manifest(manifest_id)
+        return epson_generated(manifest_id) or canon_generated(manifest_id)
 
 
 def normalize(text: str) -> str:
@@ -127,6 +137,18 @@ def normalize(text: str) -> str:
     ``ET-2750``, ``et 2750`` and ``ET2750`` all normalize to ``et2750``.
     """
     return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def model_slug(name: str) -> str:
+    """Turn a model name into a stable identifier fragment.
+
+    The fragment has to be unique for each model: ``BX305FW`` and
+    ``BX305FW+`` are two different printers, so the ``+`` is spelled out
+    rather than dropped.
+    """
+    text = name.lower().replace("+", " plus ")
+    slug = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+    return slug or "model"
 
 
 #: Kept for the internal call sites of the module.

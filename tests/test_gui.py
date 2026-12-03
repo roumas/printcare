@@ -115,6 +115,37 @@ def test_the_registry_resolves_a_generated_manifest_id(window) -> None:
     assert manifest.counters
 
 
+def test_the_registry_resolves_a_canon_series(window) -> None:
+    manifest = window.registry.resolve_id("canon.g6000-series")
+    assert manifest is not None
+    assert manifest.model == "G6000 series"
+    assert manifest.service_mode.steps
+
+
+def test_the_models_page_lists_the_canon_database(window) -> None:
+    page = window.models_page
+    page.database_checkbox.setChecked(True)
+
+    ids = [page.table.item(row, 5).text() for row in range(page.table.rowCount())]
+    assert "canon.g6000-series" in ids
+    assert "canon.g7000-series" in ids
+
+
+def test_the_models_page_shows_the_canon_procedure(window) -> None:
+    page = window.models_page
+    page.database_checkbox.setChecked(True)
+    page.filter_input.setText("G6000")
+    page._apply_filter("G6000")
+
+    rows = [row for row in range(page.table.rowCount()) if not page.table.isRowHidden(row)]
+    assert rows
+
+    page.table.setCurrentCell(rows[0], 1)
+    details = page.details.toPlainText()
+    assert "G6000" in details
+    assert "5" in details
+
+
 def test_the_registry_does_not_resolve_an_unknown_manifest_id(window) -> None:
     assert window.registry.resolve_id("epson.does-not-exist") is None
 
