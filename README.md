@@ -198,6 +198,9 @@ prnreset-gui      # desktop interface
 prnreset doctor   # diagnose USB backend, drivers, permissions
 ```
 
+Without activating the environment, `run-gui.bat` does the same thing from a
+double-click, using the `.venv` in the repository.
+
 ### Windows USB driver
 
 Raw USB access to a printer interface requires **WinUSB** (or libusbK) instead
