@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QLocale, QTranslator
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 from prnreset.core import i18n
@@ -18,6 +19,34 @@ from prnreset.version import __version__
 __all__ = ["build_app", "main"]
 
 STYLE_PATH = Path(__file__).resolve().parent.parent / "resources" / "style.qss"
+
+
+def _light_palette() -> QPalette:
+    """An explicit light palette, whatever the Windows theme is.
+
+    Fusion follows the system theme: on a machine set to dark mode it
+    hands a dark palette to every widget the stylesheet does not paint
+    (a text area, a list, a scroll viewport). The interface is light by
+    design, so the palette is stated here instead of being inherited.
+    """
+    palette = QPalette()
+    palette.setColor(QPalette.Window, QColor("#eef1f6"))
+    palette.setColor(QPalette.WindowText, QColor("#16181d"))
+    palette.setColor(QPalette.Base, QColor("#ffffff"))
+    palette.setColor(QPalette.AlternateBase, QColor("#fafbfd"))
+    palette.setColor(QPalette.ToolTipBase, QColor("#1f2430"))
+    palette.setColor(QPalette.ToolTipText, QColor("#f2f4f8"))
+    palette.setColor(QPalette.Text, QColor("#16181d"))
+    palette.setColor(QPalette.Button, QColor("#ffffff"))
+    palette.setColor(QPalette.ButtonText, QColor("#2b313d"))
+    palette.setColor(QPalette.BrightText, QColor("#b91c1c"))
+    palette.setColor(QPalette.Link, QColor("#2563eb"))
+    palette.setColor(QPalette.Highlight, QColor("#2563eb"))
+    palette.setColor(QPalette.HighlightedText, QColor("#ffffff"))
+    palette.setColor(QPalette.PlaceholderText, QColor("#9aa3b2"))
+    for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+        palette.setColor(QPalette.Disabled, role, QColor("#a8b0bd"))
+    return palette
 
 
 def build_app(argv: list[str] | None = None) -> QApplication:
@@ -38,6 +67,7 @@ def build_app(argv: list[str] | None = None) -> QApplication:
         app.installTranslator(translator)
 
     app.setStyle("Fusion")
+    app.setPalette(_light_palette())
     if STYLE_PATH.exists():
         app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
     return app

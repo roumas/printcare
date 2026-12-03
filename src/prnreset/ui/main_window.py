@@ -24,8 +24,10 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QStackedWidget,
     QStatusBar,
+    QStyle,
     QVBoxLayout,
     QWidget,
 )
@@ -39,6 +41,7 @@ from prnreset.ui.pages.detect_page import DetectPage
 from prnreset.ui.pages.model_page import ModelsPage
 from prnreset.ui.pages.procedure_page import ProcedurePage
 from prnreset.ui.pages.read_page import ReadPage
+from prnreset.ui.pages.warnings_page import WarningsPage
 from prnreset.ui.widgets.safety_banner import SafetyBanner
 
 __all__ = ["MainWindow"]
@@ -93,6 +96,7 @@ class MainWindow(QMainWindow):
         self.detect_page = DetectPage(self)
         self.read_page = ReadPage(self)
         self.procedure_page = ProcedurePage(self)
+        self.warnings_page = WarningsPage(self)
         self.backups_page = BackupsPage(self)
         self.models_page = ModelsPage(self)
 
@@ -100,6 +104,7 @@ class MainWindow(QMainWindow):
             self.detect_page,
             self.read_page,
             self.procedure_page,
+            self.warnings_page,
             self.backups_page,
             self.models_page,
         ):
@@ -139,7 +144,16 @@ class MainWindow(QMainWindow):
         tagline.setWordWrap(True)
         layout.addWidget(tagline)
 
-        layout.addSpacing(18)
+        # A way home from anywhere: the navigation list scrolls, this
+        # button does not.
+        self.home_button = QPushButton(i18n.t("action.home"))
+        self.home_button.setObjectName("homeButton")
+        self.home_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack))
+        self.home_button.setCursor(Qt.PointingHandCursor)
+        self.home_button.clicked.connect(self._go_home)
+        layout.addWidget(self.home_button)
+
+        layout.addSpacing(14)
 
         section = QLabel(i18n.t("nav.section"))
         section.setObjectName("navSection")
@@ -150,14 +164,23 @@ class MainWindow(QMainWindow):
         self.nav.setObjectName("navList")
         self.nav.setFrameShape(QListWidget.NoFrame)
         self.nav.setSpacing(2)
-        # Five entries always fit: a scrollbar here is only a glitch.
+        # Every entry must be visible: with no scrollbar, a clipped list
+        # hides its first row without any hint.
         self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        for key in ("nav.detect", "nav.read", "nav.procedure", "nav.backups", "nav.models"):
+        for key in (
+            "nav.detect",
+            "nav.read",
+            "nav.procedure",
+            "nav.warnings",
+            "nav.backups",
+            "nav.models",
+        ):
             item = QListWidgetItem(i18n.t(key))
             self.nav.addItem(item)
         self.nav.currentRowChanged.connect(self._show_page)
         layout.addWidget(self.nav)
+        self._fit_nav_height()
 
         layout.addStretch(1)
 
@@ -171,6 +194,21 @@ class MainWindow(QMainWindow):
         layout.addWidget(version)
 
         return sidebar
+
+    def _fit_nav_height(self) -> None:
+        """Give the navigation list exactly the height of its rows.
+
+        Left to its own size hint, the list clips when the font metrics
+        grow and, without a scrollbar, silently hides the first entry.
+        """
+        rows = sum(max(0, self.nav.sizeHintForRow(row)) for row in range(self.nav.count()))
+        spacing = self.nav.spacing() * max(0, self.nav.count() - 1)
+        frame = 2 * self.nav.frameWidth()
+        self.nav.setFixedHeight(rows + spacing + frame + 4)
+
+    def _go_home(self) -> None:
+        """Back to the first page, the one that finds the printers."""
+        self.nav.setCurrentRow(0)
 
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu(i18n.t("menu.file"))
@@ -215,6 +253,7 @@ class MainWindow(QMainWindow):
 
     def _show_page(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
+        self.home_button.setEnabled(index != 0)
         page = self.stack.widget(index)
         refresh = getattr(page, "refresh", None)
         if callable(refresh):

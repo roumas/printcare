@@ -68,26 +68,37 @@ class ProcedurePage(QWidget):
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
+        left.setMinimumWidth(240)
+        left.setMaximumWidth(360)
 
         self.brand_combo = QComboBox()
         self.brand_combo.currentIndexChanged.connect(self._on_brand_changed)
         left_layout.addWidget(self.brand_combo)
 
         self.model_list = QListWidget()
+        self.model_list.setObjectName("modelList")
+        self.model_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.model_list.itemClicked.connect(self._on_model_clicked)
         left_layout.addWidget(self.model_list, 1)
         splitter.addWidget(left)
 
         right = QScrollArea()
         right.setWidgetResizable(True)
+        right.setMinimumWidth(420)
         self.steps_container = QWidget()
         self.steps_layout = QVBoxLayout(self.steps_container)
         self.steps_layout.setAlignment(Qt.AlignTop)
         right.setWidget(self.steps_container)
         splitter.addWidget(right)
 
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 2)
+        # A fixed proportion from the start: the step cards need the room,
+        # and the model list only needs a column. Without this the splitter
+        # gives almost everything to the list and the cards overlap in a
+        # sliver of width.
+        splitter.setChildrenCollapsible(False)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([280, 700])
         layout.addWidget(splitter, 1)
 
         self.status = QLabel("")
@@ -101,10 +112,15 @@ class ProcedurePage(QWidget):
 
     def _populate_brands(self) -> None:
         registry = self.main_window.registry
+        # Filling the combo emits currentIndexChanged, which would render
+        # the steps several times over; the render is done once, below.
+        self.brand_combo.blockSignals(True)
         self.brand_combo.clear()
         self.brand_combo.addItem(i18n.t("procedure.all_brands"), "")
         for brand in registry.brands():
             self.brand_combo.addItem(brand, brand)
+        self.brand_combo.setCurrentIndex(0)
+        self.brand_combo.blockSignals(False)
         self._populate_models("")
 
     def _on_brand_changed(self, index: int) -> None:
@@ -121,6 +137,27 @@ class ProcedurePage(QWidget):
             item = QListWidgetItem(label)
             item.setData(Qt.UserRole, manifest.id)
             self.model_list.addItem(item)
+
+        # The right pane is the point of the page: selecting the first
+        # model (or the connected one) means it is never empty when the
+        # page opens.
+        if self.model_list.count():
+            wanted = self.manifest_id or (self.session.manifest.id if self.session else "")
+            row = self._row_for(wanted)
+            self.model_list.setCurrentRow(row if row >= 0 else 0)
+            item = self.model_list.currentItem()
+            if item is not None:
+                self._on_model_clicked(item)
+
+    def _row_for(self, manifest_id: str) -> int:
+        """The list row holding a manifest, or -1."""
+        if not manifest_id:
+            return -1
+        for row in range(self.model_list.count()):
+            item = self.model_list.item(row)
+            if item is not None and item.data(Qt.UserRole) == manifest_id:
+                return row
+        return -1
 
     def _on_model_clicked(self, item: QListWidgetItem) -> None:
         manifest_id = item.data(Qt.UserRole)
@@ -143,6 +180,9 @@ class ProcedurePage(QWidget):
         self.session = session
         if session is not None:
             self.manifest_id = session.manifest.id
+            row = self._row_for(self.manifest_id)
+            if row >= 0:
+                self.model_list.setCurrentRow(row)
             self._render_steps(session.manifest)
 
     # -------------------------------------------------------------- render
@@ -154,6 +194,9 @@ class ProcedurePage(QWidget):
                 continue
             widget = item.widget()
             if widget is not None:
+                # Detach first: a deferred deletion would leave the old
+                # steps visible, drawn over the new ones.
+                widget.setParent(None)
                 widget.deleteLater()
 
         lang = i18n.current_language()

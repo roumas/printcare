@@ -53,13 +53,31 @@ def no_real_scan(monkeypatch):
 
 
 def test_window_builds(window) -> None:
-    assert window.stack.count() == 5
+    assert window.stack.count() == 6
 
 
 def test_every_page_loads(window) -> None:
     for index in range(window.stack.count()):
         window.set_page(index)
         assert window.stack.currentIndex() == index
+
+
+def test_the_warnings_page_lists_its_cards(window) -> None:
+    from prnreset.ui.pages.warnings_page import WARNINGS
+
+    for key, _tone in WARNINGS:
+        assert i18n.t(f"{key}.title") != f"{key}.title"
+        assert i18n.t(f"{key}.body") != f"{key}.body"
+    assert len(WARNINGS) >= 6
+
+
+def test_the_home_button_is_only_active_away_from_home(window) -> None:
+    window.set_page(0)
+    assert not window.home_button.isEnabled()
+    window.set_page(2)
+    assert window.home_button.isEnabled()
+    window.home_button.click()
+    assert window.stack.currentIndex() == 0
 
 
 def test_manifests_are_registered(window) -> None:

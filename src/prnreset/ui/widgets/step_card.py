@@ -62,9 +62,13 @@ class StepCard(QFrame):
         self.steps = QListWidget()
         self.steps.setFrameShape(QFrame.NoFrame)
         self.steps.setObjectName("stepList")
+        self.steps.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         for instruction in instructions:
             text = instruction.get(i18n.current_language()) or instruction.get("en", "")
             self.steps.addItem(QListWidgetItem(text))
+        # A scroll area asks for 192 px of height by default, which makes
+        # every card taller than its text. The list is as tall as its rows.
+        self._fit_steps_height()
         body.addWidget(self.steps, 1)
 
         if image_path and image_path.exists():
@@ -83,6 +87,11 @@ class StepCard(QFrame):
             hint_label.setObjectName("stepHint")
             hint_label.setWordWrap(True)
             layout.addWidget(hint_label)
+
+    def _fit_steps_height(self) -> None:
+        """Size the list to its rows instead of the 192 px scroll-area default."""
+        rows = sum(max(0, self.steps.sizeHintForRow(row)) for row in range(self.steps.count()))
+        self.steps.setFixedHeight(rows + 2 * self.steps.frameWidth() + 10)
 
     def set_status(self, text: str, *, error: bool = False) -> None:
         status = QLabel(text)
