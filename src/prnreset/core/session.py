@@ -71,6 +71,40 @@ def build_transport(
     raise TransportError(f"unsupported device kind: {device.kind!r}")
 
 
+def _device_host(device: DiscoveredDevice) -> str:
+    """The address of the printer, as far as the device knows it."""
+    host = device.extra.get("host")
+    if host:
+        return str(host)
+    if device.kind in ("tcp", "snmp", "http", "epson-snmp"):
+        return device.identifier.partition(":")[0]
+    return ""
+
+
+def _device_base_url(device: DiscoveredDevice, manifest: PrinterManifest) -> str:
+    """The web address of the printer, built from the manifest and the host."""
+    base = device.extra.get("base_url")
+    if base:
+        return str(base)
+
+    host = _device_host(device)
+    if not host:
+        return ""
+
+    port = manifest.network.web_port
+    scheme = "https" if port == 443 else "http"
+    default_port = 443 if scheme == "https" else 80
+
+    url = f"{scheme}://{host}"
+    if port and port != default_port:
+        url = f"{url}:{port}"
+
+    path = manifest.network.web_base_path
+    if path and path != "/":
+        url = f"{url}{path if path.startswith('/') else '/' + path}"
+    return url
+
+
 @dataclass
 class PrinterSession:
     """Live session with one printer."""
@@ -84,7 +118,24 @@ class PrinterSession:
     readings: list[CounterReading] = field(default_factory=list)
     backup: Backup | None = None
 
+    def __post_init__(self) -> None:
+        self.bind_target()
+
     # ------------------------------------------------------------ lifecycle
+
+    def bind_target(self) -> None:
+        """Tell the driver which printer on the network it is talking to.
+
+        The manifest describes the model; the address of the machine is
+        known only now, and the drivers that read over the network need it.
+        """
+        bind = getattr(self.driver, "bind_target", None)
+        if not callable(bind):
+            return
+        bind(
+            host=_device_host(self.device),
+            base_url=_device_base_url(self.device, self.manifest),
+        )
 
     def connect(self) -> DetectionResult:
         """Open the transport and identify the printer."""

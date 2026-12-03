@@ -97,6 +97,9 @@ class CounterTable(QWidget):
                 value_item = QTableWidgetItem(reading.error)
                 value_item.setToolTip(reading.error)
                 value_item.setForeground(Qt.red)
+            elif reading.value is None:
+                # The printer knows the part but does not report this value.
+                value_item = QTableWidgetItem("-")
             else:
                 value_item = QTableWidgetItem(str(reading.value))
             self.table.setItem(row, COLUMN_VALUE, value_item)

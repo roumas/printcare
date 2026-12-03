@@ -241,6 +241,14 @@ in this project are known to work at all.
 `leecher1337/pixma` declares no licence. It was read for research only and
 nothing from it was reused.
 
+The **Lexmark** support was not derived from any third-party code: the
+measurements were taken on the machine itself, with read-only requests, and
+are written down in `docs/research/lexmark-ews.md`. Lexmark's own
+documentation — the *Embedded Web Server Administrator's Guide* and the
+CX510 interactive guide — was used as the reference for the reset procedure
+and for the fact that the maintenance page of the recent EWS generations
+does not exist on the CX510 one.
+
 ---
 
 ## 5. Reproducing the derived database

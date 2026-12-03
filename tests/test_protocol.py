@@ -37,6 +37,19 @@ def test_parse_device_id_empty() -> None:
     assert parse_device_id(b"garbage") == {}
 
 
+def test_parse_device_id_lexmark_bare_model() -> None:
+    # Lexmark answers with the bare model name in quotes, without the
+    # usual key/value pairs.
+    payload = b'@PJL INFO ID\r\n"Lexmark CX510de"\r\n\x0c'
+    identity = parse_device_id(payload)
+    assert identity["MDL"] == "Lexmark CX510de"
+    assert identity["MFG"] == "Lexmark"
+
+
+def test_parse_device_id_ignores_a_quote_outside_info_id() -> None:
+    assert parse_device_id(b'@PJL INFO STATUS\r\n"not a model"\r\n') == {}
+
+
 def test_parse_hex_variants() -> None:
     assert parse_hex("1b 40") == b"\x1b\x40"
     assert parse_hex("1b40") == b"\x1b\x40"

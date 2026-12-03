@@ -93,8 +93,39 @@ counters:
 | `flash` | from a raw storage dump | Same, for flash-backed models |
 | `pjl` | `@PJL INFO ...` over USB or TCP | Needs `pjl_command` |
 | `snmp` | SNMP GET | Needs `oid`; uses the `Printer MIB` for lasers |
-| `http` | embedded web interface | Needs `url` + `regex` or `json_path` |
+| `http` | embedded web interface | Needs `url` + `regex`, `json_path` or `parser` |
 | `custom` | brand-specific driver code | Needs a driver module |
+
+### Reading a web page that is not a flat document
+
+Some vendor interfaces describe their state in a structured page: the
+Lexmark supply page, for instance, lists the consumables in three
+different tables and labels them in the language of the printer. A regular
+expression cannot keep the association between a part and its value.
+
+For those pages, name the parser and say what to read:
+
+```yaml
+  - id: maintenance_kit
+    label:
+      fr: "Kit de maintenance — durée de vie restante (%)"
+      en: "Maintenance kit — life remaining (%)"
+    kind: http
+    url: "/cgi-bin/dynamic/printer/SuppliesStatus.html"
+    parser: lexmark-supplies
+    selector: maintenance_kit
+    field: life_percent
+```
+
+* `parser` names the extraction strategy implemented by the brand driver;
+* `selector` chooses the item in the parsed document (the canonical part
+  key);
+* `field` chooses the value to report (`life_percent`, `pages_remaining`,
+  `status`, `serial`, `capacity`, `kind`).
+
+The manifest says **what** to read; the driver says **how**. A new parser
+is a small piece of code in `core/<brand>.py`, and it is worth writing one
+rather than pushing a fragile regex into a YAML file.
 
 ### Encodings
 

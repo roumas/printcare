@@ -111,6 +111,19 @@ class Driver(abc.ABC):
     def __init__(self, manifest: PrinterManifest) -> None:
         self.manifest = manifest
 
+    def bind_target(self, host: str = "", base_url: str = "") -> None:
+        """Tell the driver which printer on the network it is talking to.
+
+        The manifest describes the *model*; the address of the machine is
+        known only at run time. Network-aware drivers read it from here:
+        ``_snmp_host`` returns the host, ``_read_http`` builds its requests
+        on ``base_url``.
+        """
+        if host:
+            self.host = host
+        if base_url:
+            self.base_url = base_url
+
     # ------------------------------------------------------------ detection
 
     @abc.abstractmethod
@@ -479,4 +492,4 @@ def _load_builtin_drivers() -> None:
     if _builtin_loaded:
         return
     _builtin_loaded = True
-    from prnreset.core.drivers import canon, epson, generic, kyocera, ricoh  # noqa: F401
+    from prnreset.core.drivers import canon, epson, generic, kyocera, lexmark, ricoh  # noqa: F401

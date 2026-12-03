@@ -91,7 +91,34 @@ def parse_device_id(payload: bytes | str) -> dict[str, str]:
             found[key.upper()] = value.strip()
         if found:
             return found
-    return {}
+    return _parse_bare_model(text)
+
+
+def _parse_bare_model(text: str) -> dict[str, str]:
+    """Read the model name out of a non-standard ``INFO ID`` answer.
+
+    Lexmark does not answer the usual ``MFG:…;MDL:…`` block but the bare
+    model name in quotes::
+
+        @PJL INFO ID
+        "Lexmark CX510de"
+
+    The model is still enough to identify the machine, so it is reported as
+    the ``MDL`` key, and the manufacturer is inferred when the name starts
+    with it.
+    """
+    if "@PJL INFO ID" not in text.upper():
+        return {}
+    match = re.search(r'"([^"\r\n]{2,80})"', text)
+    if not match:
+        return {}
+    model = match.group(1).strip()
+    if not model:
+        return {}
+    identity = {"MDL": model}
+    if model.lower().startswith("lexmark"):
+        identity["MFG"] = "Lexmark"
+    return identity
 
 
 def parse_key_value_lines(payload: bytes | str) -> dict[str, str]:

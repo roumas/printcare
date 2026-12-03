@@ -1,0 +1,133 @@
+id: lexmark.cx510de
+brand: lexmark
+model: "CX510de"
+display_name: "Lexmark CX510de"
+aliases:
+  - "CX510de"
+  - "CX510 series"
+  - "Lexmark CX510de"
+usb:
+  vid: "0x043D"
+  pids: []
+  interface: 0
+network:
+  snmp_community: "public"
+  pjl_port: 9100
+  web_port: 80
+service_mode:
+  required: false
+  steps: []
+  detect:
+    fr: "Aucune procédure spécifique : les consommables sont lisibles dans l'interface web intégrée (EWS)."
+    en: "No special procedure: the consumables are readable in the embedded web server (EWS)."
+counters:
+  - id: toner_cyan
+    label:
+      fr: "Cartouche cyan — durée de vie restante (%)"
+      en: "Cyan cartridge — life remaining (%)"
+    kind: http
+    url: "/cgi-bin/dynamic/printer/SuppliesStatus.html"
+    parser: lexmark-supplies
+    selector: toner_cyan
+    field: life_percent
+    threshold: 10
+    description:
+      fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » de la cartouche cyan."
+      en: "EWS « Supplies Status » page: the « Remaining life » of the cyan cartridge."
+  - id: toner_magenta
+    label:
+      fr: "Cartouche magenta — durée de vie restante (%)"
+      en: "Magenta cartridge — life remaining (%)"
+    kind: http
+    url: "/cgi-bin/dynamic/printer/SuppliesStatus.html"
+    parser: lexmark-supplies
+    selector: toner_magenta
+    field: life_percent
+    threshold: 10
+    description:
+      fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » de la cartouche magenta."
+      en: "EWS « Supplies Status » page: the « Remaining life » of the magenta cartridge."
+  - id: toner_yellow
+    label:
+      fr: "Cartouche jaune — durée de vie restante (%)"
+      en: "Yellow cartridge — life remaining (%)"
+    kind: http
+    url: "/cgi-bin/dynamic/printer/SuppliesStatus.html"
+    parser: lexmark-supplies
+    selector: toner_yellow
+    field: life_percent
+    threshold: 10
+    description:
+      fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » de la cartouche jaune."
+      en: "EWS « Supplies Status » page: the « Remaining life » of the yellow cartridge."
+  - id: toner_black
+    label:
+      fr: "Cartouche noire — durée de vie restante (%)"
+      en: "Black cartridge — life remaining (%)"
+    kind: http
+    url: "/cgi-bin/dynamic/printer/SuppliesStatus.html"
+    parser: lexmark-supplies
+    selector: toner_black
+    field: life_percent
+    threshold: 10
+    description:
+      fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » de la cartouche noire."
+      en: "EWS « Supplies Status » page: the « Remaining life » of the black cartridge."
+  - id: maintenance_kit
+    label:
+      fr: "Kit de maintenance — durée de vie restante (%)"
+      en: "Maintenance kit — life remaining (%)"
+    kind: http
+    url: "/cgi-bin/dynamic/printer/SuppliesStatus.html"
+    parser: lexmark-supplies
+    selector: maintenance_kit
+    field: life_percent
+    threshold: 10
+    description:
+      fr: "Page « État des fournitures » de l'EWS : « Durée vie restante » du kit de maintenance (fuseur, rouleaux, séparateur)."
+      en: "EWS « Supplies Status » page: the « Remaining life » of the maintenance kit (fuser, rollers, separator)."
+  - id: imaging_kit
+    label:
+      fr: "Kit de traitement d'image — état"
+      en: "Imaging kit — status"
+    kind: http
+    url: "/cgi-bin/dynamic/printer/SuppliesStatus.html"
+    parser: lexmark-supplies
+    selector: imaging_kit
+    field: status
+    description:
+      fr: "L'EWS ne donne pas de pourcentage pour ce kit, seulement son état (« OK », « Très bas… »)."
+      en: "The EWS gives no percentage for this kit, only its status (« OK », « Very low… »)."
+  - id: waste_toner
+    label:
+      fr: "Bouteille de récupération de toner — état"
+      en: "Waste toner bottle — status"
+    kind: http
+    url: "/cgi-bin/dynamic/printer/SuppliesStatus.html"
+    parser: lexmark-supplies
+    selector: waste_toner
+    field: status
+    description:
+      fr: "L'EWS ne donne pas de pourcentage pour ce flacon, seulement son état (« OK », « Très bas… »)."
+      en: "The EWS gives no percentage for this bottle, only its status (« OK », « Very low… »)."
+protocol:
+  pjl: true
+  escp: false
+  read_strategy: none
+  write_strategy: none
+  notes:
+    - fr: "Lecture seule : l'EWS de cette génération n'expose aucune page de maintenance ni aucun point de remise à zéro."
+      en: "Read-only: the EWS of this generation exposes no maintenance page and no reset endpoint."
+    - fr: "L'identification se fait par PJL (« @PJL INFO ID » répond « \"Lexmark CX510de\" ») ou par le titre de la page d'accueil de l'EWS."
+      en: "Identification is done over PJL (« @PJL INFO ID » answers « \"Lexmark CX510de\" ») or through the title of the EWS home page."
+    - fr: "La remise à zéro du kit de maintenance se fait sur la machine, dans le menu de diagnostic (voir les étapes ci-dessous)."
+      en: "The maintenance kit counter is reset on the machine itself, from the diagnostic menu (see the steps below)."
+  read_commands:
+    supplies_status: "GET /cgi-bin/dynamic/printer/SuppliesStatus.html"
+notes:
+  - fr: "Compteurs lus dans l'interface web intégrée, en HTTP sur le port 80. Le SNMP de cette machine ne répond qu'en SNMPv1 et n'expose pas les consommables (Printer MIB vide)."
+    en: "Counters are read in the embedded web interface, over HTTP on port 80. The SNMP of this machine only answers SNMPv1 and does not expose the consumables (empty Printer MIB)."
+  - fr: "La réinitialisation du kit de maintenance passe par le menu de diagnostic de l'appareil : ouvrir le capot avant, maintenir 2+6 à la mise sous tension, puis Diagnostic → Configuration de l'imprimante → « Reset Fuser Cnt »."
+    en: "The maintenance kit counter is reset from the diagnostic menu of the device: open the front cover, hold 2+6 while powering on, then Diagnostic → Printer Setup → « Reset Fuser Cnt »."
+verified: true
+last_reviewed: "2026-12-03"

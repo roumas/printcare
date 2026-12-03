@@ -20,7 +20,8 @@ updates.
 
 ## What it does
 
-- **Detect** printers over USB, and over the network (TCP/9100 + PJL, SNMP).
+- **Detect** printers over USB, and over the network (TCP/9100 + PJL, SNMP,
+  HTTP).
 - **Identify** them via `@PJL INFO ID`, USB VID/PID and vendor strings.
 - **Read** maintenance counters: waste-ink pages, total pages, toner level,
   drum life, waste-box level, developer unit, fuser.
@@ -72,6 +73,23 @@ labelled, and marked as not reachable — plainly, in the interface.
 
 See [docs/research/canon-service-mode.md](docs/research/canon-service-mode.md)
 for the transport, the handshake, the cipher and what is still missing.
+
+**Lexmark.** The laser side of the toolbox: the state of the consumables is
+read in the **Embedded Web Server**, the web interface every networked
+Lexmark has had for twenty years. The supply page is parsed as a document —
+not scraped with a regular expression — because its labels follow the
+language of the printer: the parser recognises the French and the English
+ones and reports canonical part keys.
+
+On the CX510de generation, the EWS exposes **no** maintenance page and
+**no** reset endpoint: the maintenance-kit counter is reset from the
+diagnostic menu of the machine, and that procedure is documented in the
+manifest rather than automated. A read-back is possible (`SuppliesStatus.html`
+goes back to 100 %), which is exactly what the safety model would require —
+but there is no write to verify.
+
+See [docs/research/lexmark-ews.md](docs/research/lexmark-ews.md) for the
+measurements, the page structure and what is still missing.
 
 ## Design principles
 
@@ -165,8 +183,11 @@ prnreset models                                  # list supported models
 prnreset models --database --brand canon         # list the maintenance databases
 prnreset show et-2750                           # full manifest of a model
 prnreset show g6020                             # procedure of the Canon G6000 series
-prnreset detect --network 192.168.1.0/24        # find printers
+prnreset detect --network 192.168.1.0/24        # find printers (TCP/PJL)
+prnreset detect --http 192.168.1.0/24           # find printers (embedded web server)
 prnreset read   --device usb:04b8:0106          # read counters
+prnreset read   --host 192.168.1.48             # read a network printer
+prnreset read   --host 192.168.1.48 --protocol http   # force one channel
 prnreset backup --device usb:04b8:0106          # capture a backup
 prnreset reset waste_ink_pages --device usb:04b8:0106             # dry-run
 prnreset reset waste_ink_pages --device usb:04b8:0106 --live \
@@ -201,6 +222,7 @@ src/prnreset/
 │   ├── tcp.py         raw TCP (port 9100)
 │   ├── http.py        embedded web interface
 │   ├── snmp.py        SNMP v2c client, no external dependency
+│   ├── lexmark.py     Lexmark EWS client and supply-page parser
 │   ├── pjl.py         PJL command builder and parser
 │   ├── escp.py        ESC/P command notation
 │   └── drivers/       one module per brand

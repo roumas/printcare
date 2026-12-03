@@ -158,6 +158,16 @@ class CounterSpec(StrictModel):
     url: str | None = None
     json_path: str | None = None
     regex: str | None = None
+    #: Named extraction strategy, for the pages that need more than a regex.
+    #:
+    #: ``json_path`` and ``regex`` cover the simple cases; some vendor web
+    #: interfaces describe their state in a structured document that has to
+    #: be parsed properly. ``parser`` names the strategy (``lexmark-supplies``
+    #: reads the Lexmark supply page), ``selector`` chooses the item in it
+    #: and ``field`` chooses the value to report.
+    parser: str | None = None
+    selector: str | None = None
+    field: str | None = None
 
     @field_validator("id")
     @classmethod
@@ -188,6 +198,10 @@ class CounterSpec(StrictModel):
             raise ValueError(f"counter {self.id!r}: 'pjl_command' is required for PJL counters")
         if self.kind is CounterKind.HTTP and not self.url:
             raise ValueError(f"counter {self.id!r}: 'url' is required for HTTP counters")
+        if self.parser and self.kind is not CounterKind.HTTP:
+            raise ValueError(f"counter {self.id!r}: 'parser' is only meaningful for HTTP counters")
+        if self.parser and not self.selector:
+            raise ValueError(f"counter {self.id!r}: 'selector' is required with 'parser'")
         if self.writable and self.write_strategy is WriteStrategy.NONE:
             raise ValueError(f"counter {self.id!r}: writable counters need a write_strategy")
         if self.write_strategy is WriteStrategy.EEPROM_PATCH and self.write_offset is None:

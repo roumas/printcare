@@ -13,6 +13,7 @@ touches hosts the user explicitly typed in.
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -23,11 +24,13 @@ from prnreset.core.transport import TransportError
 
 __all__ = [
     "DiscoveredDevice",
+    "discover_http",
     "discover_network",
     "discover_snmp",
     "discover_usb",
     "discover_usbprint",
     "probe_host",
+    "probe_http_host",
     "probe_snmp_host",
 ]
 
@@ -205,6 +208,70 @@ def probe_host(host: str, port: int = 9100, timeout: float = 1.5) -> DiscoveredD
         product=model,
         identity=identity,
     )
+
+
+def probe_http_host(
+    host: str,
+    port: int = 80,
+    timeout: float = 3.0,
+) -> DiscoveredDevice | None:
+    """Probe the embedded web server of a printer and read its model name.
+
+    The page has to look like a printer interface: a title, and the word
+    « printer » somewhere in it. That is enough to tell a printer apart
+    from the router that happens to answer on the same address.
+    """
+    from prnreset.core.http import HttpSession
+
+    base = f"http://{host}" if port in (80, None) else f"http://{host}:{port}"
+    session = HttpSession(base, timeout=timeout, verify=False)
+    try:
+        html = session.text("/")
+    except TransportError:
+        return None
+    finally:
+        session.close()
+
+    match = re.search(r"<title>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
+    if not match:
+        return None
+    model = re.sub(r"\s+", " ", match.group(1)).strip()
+    if not model:
+        return None
+    if "printer" not in html.lower() and "lexmark" not in model.lower():
+        return None
+
+    return DiscoveredDevice(
+        kind="http",
+        identifier=base,
+        description=model,
+        product=model,
+        extra={"host": host, "base_url": base},
+    )
+
+
+def discover_http(
+    hosts: list[str],
+    *,
+    port: int = 80,
+    timeout: float = 3.0,
+    max_workers: int = 16,
+) -> list[DiscoveredDevice]:
+    """Probe the embedded web servers of a list of hosts."""
+    targets = _expand_hosts(hosts)
+    if not targets:
+        return []
+
+    found: list[DiscoveredDevice] = []
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        results = pool.map(
+            lambda h: probe_http_host(h, port=port, timeout=timeout),
+            targets,
+        )
+        for result in results:
+            if result is not None:
+                found.append(result)
+    return found
 
 
 def _expand_hosts(hosts: list[str]) -> list[str]:

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from prnreset.core import i18n
 from prnreset.core.discovery import (
     DiscoveredDevice,
+    discover_http,
     discover_network,
     discover_snmp,
     discover_usb,
@@ -49,6 +50,7 @@ COL_KEY = 4
 
 PROTOCOL_TCP = "tcp"
 PROTOCOL_SNMP = "snmp"
+PROTOCOL_HTTP = "http"
 
 #: Device kinds that speak the Epson vendor protocol.
 EPSON_KINDS = ("usbprint", "epson-usb", "snmp", "epson-snmp")
@@ -93,6 +95,7 @@ class DetectPage(QWidget):
         self.protocol_combo = QComboBox()
         self.protocol_combo.addItem(i18n.t("detect.protocol_tcp"), PROTOCOL_TCP)
         self.protocol_combo.addItem(i18n.t("detect.protocol_snmp"), PROTOCOL_SNMP)
+        self.protocol_combo.addItem(i18n.t("detect.protocol_http"), PROTOCOL_HTTP)
         toolbar.addWidget(self.protocol_combo)
 
         self.network_button = QPushButton(i18n.t("detect.scan_network"))
@@ -169,6 +172,14 @@ class DetectPage(QWidget):
             self.devices.extend(found)
             self._populate()
             self.status.setText(i18n.t("detect.snmp_done", found=len(found)))
+            return
+
+        if self.protocol_combo.currentData() == PROTOCOL_HTTP:
+            self.status.setText(i18n.t("detect.scanning_http", count=len(hosts)))
+            found = discover_http(hosts)
+            self.devices.extend(found)
+            self._populate()
+            self.status.setText(i18n.t("detect.http_done", found=len(found)))
             return
 
         self.status.setText(i18n.t("detect.scanning_network", count=len(hosts)))
@@ -272,6 +283,7 @@ class DetectPage(QWidget):
 
         session.manifest = manifest
         session.driver = get_driver(manifest)
+        session.bind_target()
         session.detection = session.driver.detect(session.transport)
         return True
 

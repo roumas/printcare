@@ -35,9 +35,16 @@ from rich.table import Table
 from prnreset.core import i18n
 from prnreset.core.audit import AuditLog
 from prnreset.core.backup import Backup, BackupError, default_backup_name, diff_payloads
-from prnreset.core.discovery import discover_network, discover_snmp, discover_usb, discover_usbprint
+from prnreset.core.discovery import (
+    discover_http,
+    discover_network,
+    discover_snmp,
+    discover_usb,
+    discover_usbprint,
+)
 from prnreset.core.driver import get_driver
 from prnreset.core.manifest import ManifestError, build_registry
+from prnreset.core.models import CounterKind
 from prnreset.core.paths import backups_dir
 from prnreset.core.safety import RiskLevel, SafetyError, SafetyPolicy
 from prnreset.core.session import PrinterSession, build_transport
@@ -227,6 +234,9 @@ def cmd_detect(args: argparse.Namespace) -> int:
     if args.snmp:
         hosts = [h.strip() for h in args.snmp.split(",") if h.strip()]
         devices.extend(discover_snmp(hosts))
+    if getattr(args, "http", None):
+        hosts = [h.strip() for h in args.http.split(",") if h.strip()]
+        devices.extend(discover_http(hosts))
 
     if not devices:
         console.print("[yellow]no printer found[/yellow]")
@@ -255,7 +265,7 @@ def _open_session(args: argparse.Namespace) -> PrinterSession | None:
     registry = _registry()
 
     if getattr(args, "host", None):
-        return _open_snmp_session(args, registry)
+        return _open_network_session(args, registry)
 
     raw = getattr(args, "device", None)
     if not raw:
@@ -306,41 +316,101 @@ def _open_session(args: argparse.Namespace) -> PrinterSession | None:
     return session
 
 
-def _open_snmp_session(args: argparse.Namespace, registry) -> PrinterSession | None:
-    """Open a session on a printer reachable over SNMP."""
-    from prnreset.core.discovery import DiscoveredDevice, probe_snmp_host
+def _manifest_lane(manifest) -> str:
+    """Which network lane a manifest wants to be read through.
+
+    The manifest knows where its counters live: a page of the embedded web
+    server, an SNMP OID or a PJL command.
+    """
+    kinds = {counter.kind for counter in manifest.counters}
+    if CounterKind.HTTP in kinds:
+        return "http"
+    if CounterKind.SNMP in kinds:
+        return "snmp"
+    return "tcp"
+
+
+def _open_network_session(args: argparse.Namespace, registry) -> PrinterSession | None:
+    """Open a session on a printer reachable over the network.
+
+    Three lanes are tried, in the order the manufacturers make them
+    available: PJL over TCP/9100 (the identity channel of most network
+    printers), the Epson vendor channel over SNMP, and the embedded web
+    server. When the model is known, the manifest picks the lane.
+    """
+    from prnreset.core.discovery import (
+        DiscoveredDevice,
+        probe_host,
+        probe_http_host,
+        probe_snmp_host,
+    )
 
     host = args.host
     port = args.port or 161
     community = args.community or "public"
+    protocol = getattr(args, "protocol", "auto") or "auto"
 
     manifest = registry.resolve(args.model) if args.model else None
-    model = ""
+    device: DiscoveredDevice | None = None
+
     if manifest is None:
-        probed = probe_snmp_host(host, community=community, port=port)
-        if probed is None:
-            console.print(
-                f"[red]no Epson printer answered on {host}:{port}[/red]\n"
-                "Check that the printer is on the network and that SNMP is enabled."
-            )
-            return None
-        model = probed.product
-        manifest = registry.resolve(model)
+        if protocol in ("auto", "tcp"):
+            probed = probe_host(host)
+            if probed is not None:
+                manifest = registry.resolve(probed.product or probed.description)
+                device = probed
+
+        if manifest is None and protocol in ("auto", "snmp"):
+            probed = probe_snmp_host(host, community=community, port=port)
+            if probed is not None:
+                manifest = registry.resolve(probed.product)
+                device = probed
+
+        if manifest is None and protocol in ("auto", "http"):
+            probed = probe_http_host(host)
+            if probed is not None:
+                manifest = registry.resolve(probed.product)
+                device = probed
+
         if manifest is None:
             console.print(
-                f"[red]the printer reports the model {model!r}, which is not in "
-                "the maintenance database[/red]"
+                f"[red]no printer answered on {host}[/red]\n"
+                "Check that the printer is on the network, and try another "
+                "channel with --protocol (tcp, snmp or http)."
             )
             return None
 
-    device = DiscoveredDevice(
-        kind="snmp",
-        identifier=f"{host}:{port}",
-        description=model or manifest.display_name,
-        manufacturer="EPSON",
-        product=model or manifest.model,
-        extra={"host": host, "port": port, "community": community},
-    )
+    if device is None:
+        lane = protocol if protocol != "auto" else _manifest_lane(manifest)
+        if lane == "http":
+            base = f"http://{host}"
+            device = DiscoveredDevice(
+                kind="http",
+                identifier=base,
+                description=manifest.display_name,
+                manufacturer=manifest.brand.capitalize(),
+                product=manifest.model,
+                extra={"host": host, "base_url": base},
+            )
+        elif lane == "snmp":
+            device = DiscoveredDevice(
+                kind="snmp",
+                identifier=f"{host}:{port}",
+                description=manifest.display_name,
+                manufacturer=manifest.brand.capitalize(),
+                product=manifest.model,
+                extra={"host": host, "port": port, "community": community},
+            )
+        else:
+            pjl_port = manifest.network.pjl_port
+            device = DiscoveredDevice(
+                kind="tcp",
+                identifier=f"{host}:{pjl_port}",
+                description=manifest.display_name,
+                manufacturer=manifest.brand.capitalize(),
+                product=manifest.model,
+                extra={"host": host},
+            )
 
     try:
         transport = build_transport(device, manifest)
@@ -843,6 +913,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_detect.add_argument("--network", help="comma-separated hosts or CIDR ranges (TCP)")
     p_detect.add_argument("--snmp", help="comma-separated hosts or CIDR ranges (SNMP)")
     p_detect.add_argument(
+        "--http",
+        help="comma-separated hosts or CIDR ranges (embedded web server)",
+    )
+    p_detect.add_argument(
         "--usbprint",
         action="store_true",
         help="list the Windows USB printer interfaces",
@@ -851,9 +925,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_read = sub.add_parser("read", help="read counters")
     p_read.add_argument("--device", help="kind:identifier, e.g. usb:04b8:0106")
-    p_read.add_argument("--host", help="printer address reachable over SNMP")
+    p_read.add_argument("--host", help="printer address reachable over the network")
     p_read.add_argument("--port", type=int, help="SNMP port (default 161)")
     p_read.add_argument("--community", help="SNMP community string (default public)")
+    p_read.add_argument(
+        "--protocol",
+        choices=("auto", "tcp", "snmp", "http"),
+        default="auto",
+        help="network channel to use (default: the one the model asks for)",
+    )
     p_read.add_argument("--model", help="model id when auto-detection fails")
     p_read.set_defaults(func=cmd_read)
 
@@ -862,6 +942,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_backup.add_argument("--host")
     p_backup.add_argument("--port", type=int)
     p_backup.add_argument("--community")
+    p_backup.add_argument("--protocol", choices=("auto", "tcp", "snmp", "http"), default="auto")
     p_backup.add_argument("--model")
     p_backup.set_defaults(func=cmd_backup)
 
@@ -871,6 +952,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_reset.add_argument("--host")
     p_reset.add_argument("--port", type=int)
     p_reset.add_argument("--community")
+    p_reset.add_argument("--protocol", choices=("auto", "tcp", "snmp", "http"), default="auto")
     p_reset.add_argument("--model")
     p_reset.add_argument(
         "--live",

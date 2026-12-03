@@ -138,6 +138,9 @@ class HttpTransport(Transport):
         )
         self._pending = b""
 
+    #: A web server does not speak PJL.
+    supports_pjl = False
+
     def open(self) -> None:
         self.session.open()
 
