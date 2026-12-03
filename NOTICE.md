@@ -154,22 +154,29 @@ entry procedure of the seven Canon families (`CANON-ST5`, `CANON-SY5`,
 `CANON-SE5`, `CANON-SC5`, `CANON-SH5`, `CANON-SR5`, `CANON-SR6`), and the
 `CANON-IPL` description of the vendor protocol: the command set, the status
 codes, the per-series capabilities (firmware range, cipher method, supported
-absorber rows) and the operation table (the selector and the clear of each
-waste-ink row). Redistributed in
-`src/prnreset/resources/db/canon.json` for 43 Canon series.
+absorber rows), the operation table (the selector and the clear of each
+waste-ink row), and the **cipher tables** of the three methods (the keyword
+selector, the index and code arrays, the shift programs and the function
+blocks). Redistributed in `src/prnreset/resources/db/canon.json` for 43 Canon
+series.
 
 The catalogue stores the procedures as prose fragments. They are transcribed
 into ordered, localized steps by `tools/build_canon_db.py`, which refuses to
 regenerate the database when the upstream text no longer contains the phrases
 the transcription was made from.
 
+The cipher tables are **cross-validated against the wire**: the frames they
+produce are compared with the frames the `canon-megatank-reset` project
+captured from a real PIXMA G6020, and all of them match byte for byte
+(`tests/test_canon_cipher.py`).
+
 ### Jesssullivan/canon-megatank-reset — Zlib (code), CC-BY-4.0 (documentation)
 
 - Source: <https://github.com/Jesssullivan/canon-megatank-reset>
 - Copyright (c) 2026 Jess Sullivan
 
-Contribution: the **documentation of the Canon vendor maintenance protocol**,
-as measured on a real PIXMA G6020:
+Contribution: the **reverse engineering of the Canon vendor maintenance
+protocol**, as measured on a real PIXMA G6020:
 
 - the **service-mode entry** and the **USB re-enumeration signal** that tells
   the button sequence was registered (the printer changes identity, for
@@ -177,19 +184,28 @@ as measured on a real PIXMA G6020:
 - the **transport** — vendor control transfers on EP0 (`bmRequestType` `0x41`
   out, `0xC1` in, `bRequest = frame[0]`, `wValue = frame[1] << 8 | frame[2]`,
   the whole frame verbatim in the data stage) and the Windows `usbprint.sys`
-  IOCTLs `0x220038` / `0x22003c` that carry them;
+  IOCTLs `0x220038` / `0x22003c` that carry them. Implemented in
+  `src/prnreset/core/canon_usb.py` and `src/prnreset/core/usbprint.py`;
 - the **session handshake** (`set_session` → `get_keyword` → `set_command` →
   `get_command`) and the fact that the per-session keyword keys the
-  obfuscation of the frames;
+  obfuscation of the frames. Implemented in
+  `src/prnreset/core/canon_session.py`;
 - the **cipher** — the functor-3 envelope and the functor-2 transform seeded by
-  the bound keyword;
+  the bound keyword, with the two buffer roles (the envelope is the subject,
+  the keyword is the seed). Implemented in
+  `src/prnreset/core/canon_cipher.py`, an adaptation of the upstream
+  `src/canon_megatank/protocol/wicreset.py` and
+  `src/canon_megatank/protocol/servicemode_transport.py`;
+- the **readback codec** of the `0x84` descriptor register — a keyword-XOR
+  stream with a fixed selection table — recovered by the upstream from 40
+  captured sessions. Implemented in `src/prnreset/core/canon_codec.py`;
 - the **commit behaviour** — a reset is only committed by a clean power-button
   shutdown, not by unplugging the printer.
 
-This is written up in `docs/research/canon-service-mode.md`. No code of that
-project was vendored: only its published findings were used, and the
-documentation is redistributed under CC-BY-4.0 attribution, as its
-`LICENSE-docs` requires.
+The upstream code is distributed under the **Zlib** licence, which is
+compatible with the AGPL-3.0 of this project; the documentation is
+distributed under **CC-BY-4.0**, whose attribution requirement this file and
+the headers of the adapted files satisfy.
 
 The upstream project also recovered, from a wire capture and independently of
 any catalogue, the `common` waste-ink operation — selector `10 07 7c` then

@@ -245,9 +245,37 @@ readable and not writable.
 
 Implementing the write path means implementing the vendor control transfers,
 the session handshake, the cipher and **the read codec of the counter
-register**. The first three are documented in
-[research/canon-service-mode.md](research/canon-service-mode.md); the fourth
-is the open point.
+register**. The first three are done; the fourth is the open point.
+
+### The read-only probe
+
+The transport, the cipher and the readback codec of the descriptor register
+are implemented, and a probe drives them:
+
+```console
+$ prnreset canon-probe --model g6020
+```
+
+The printer has to be in **service mode** first — follow the procedure of
+the series. The probe then opens a session, reads the live keyword, reads
+the `0x84` descriptor register and checks it against the value it is known
+to have. It writes nothing: the only frame it sends that changes anything
+is the session open, which does not touch the maintenance counters.
+
+The cipher method comes from the catalogue, through the series:
+
+| Method | Transform | Series |
+|---|---|---|
+| 1 | functor-2 | MG5100, MG5200 |
+| 2 | functor-2 | MG5500 below firmware `0x2030` |
+| 3 | functor-3 | the other 40 series |
+
+Only the **functor-3** transform is implemented: the older ones are not
+reverse engineered, and the cipher refuses them rather than guessing.
+
+The firmware ranges of the catalogue are four-digit **hexadecimal** numbers
+(the `<information>` table spells them out), and they decide which method
+applies.
 
 ### If you want a Canon model described by hand
 

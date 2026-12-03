@@ -29,6 +29,7 @@ def test_parser_builds() -> None:
         ["reset", "pad", "--device", "usb:04b8:0106"],
         ["backups"],
         ["capture", "--target", "04b8:0106"],
+        ["canon-probe", "--model", "g6020"],
         ["doctor"],
     ],
 )

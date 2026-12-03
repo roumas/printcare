@@ -126,11 +126,25 @@ WAIT_FAILED = 0xFFFFFFFF
 
 #: ``CTL_CODE(FILE_DEVICE_UNKNOWN, 0x34, METHOD_BUFFERED, FILE_ANY_ACCESS)``.
 IOCTL_USBPRINT_GET_1284_ID = 2228276
+#: ``CTL_CODE(FILE_DEVICE_UNKNOWN, 0x38, METHOD_BUFFERED, FILE_ANY_ACCESS)``.
+#:
+#: The vendor **control-OUT** of ``usbprint.sys``: it turns the input
+#: buffer into a vendor control transfer on the printer interface.
+IOCTL_USBPRINT_VENDOR_SET = 2228280
+#: ``CTL_CODE(FILE_DEVICE_UNKNOWN, 0x3C, METHOD_BUFFERED, FILE_ANY_ACCESS)``.
+#:
+#: The vendor **control-IN**: the input buffer carries the request header,
+#: the output buffer receives the reply.
+IOCTL_USBPRINT_VENDOR_GET = 2228284
 #: ``CTL_CODE(FILE_DEVICE_UNKNOWN, 0x40, METHOD_BUFFERED, FILE_ANY_ACCESS)``.
 IOCTL_USBPRINT_SOFT_RESET = 2228288
 
 #: Largest chunk transferred in a single read or write.
 MAX_TRANSFER_SIZE = 0x10000
+
+#: Largest control buffer ``usbprint.sys`` accepts. A larger request fails
+#: with ``ERROR_CRC``.
+MAX_VENDOR_CONTROL_SIZE = 4096
 
 # ---------------------------------------------------------------------------
 # Types
@@ -564,6 +578,43 @@ class UsbPrintTransport(Transport):
             raise DeviceNotFound("transport is not open")
         data = self._device_io_control(IOCTL_USBPRINT_GET_1284_ID, b"", 1024)
         return data.decode("ascii", errors="replace").strip("\x00").strip()
+
+    def vendor_set(self, data: bytes) -> bytes:
+        """Send a vendor control-OUT (``VENDOR_SET_COMMAND``).
+
+        ``usbprint.sys`` does **not** strip anything from the buffer: the
+        whole buffer is the OUT data stage, and its first three bytes also
+        provide ``bRequest`` and ``wValue``. Splitting the frame would
+        produce a different data stage, and the device stalls.
+        """
+        if self._handle is None:
+            raise DeviceNotFound("transport is not open")
+        if len(data) < 3:
+            raise ProtocolError(
+                "a vendor control-OUT needs at least 3 bytes (the request and the two value bytes)"
+            )
+        return self._device_io_control(IOCTL_USBPRINT_VENDOR_SET, data, 0)
+
+    def vendor_get(self, header: bytes, length: int) -> bytes:
+        """Send a vendor control-IN (``VENDOR_GET_COMMAND``).
+
+        The header carries the request and the two value bytes; the reply
+        is read into a buffer of ``length`` bytes. ``usbprint.sys`` caps a
+        control buffer at 4096 bytes.
+        """
+        if self._handle is None:
+            raise DeviceNotFound("transport is not open")
+        if len(header) < 3:
+            raise ProtocolError(
+                "a vendor control-IN needs at least 3 bytes (the request and the two value bytes)"
+            )
+        if length <= 0:
+            raise ProtocolError("a vendor control-IN needs a positive read length")
+        return self._device_io_control(
+            IOCTL_USBPRINT_VENDOR_GET,
+            header,
+            min(length, MAX_VENDOR_CONTROL_SIZE),
+        )
 
     # --------------------------------------------------------------- helpers
 

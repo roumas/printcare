@@ -36,7 +36,15 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from prnreset.core.canon_cipher import (
+    CanonMethod,
+    FunctionBlock,
+    ShiftStep,
+    parse_hex_bytes,
+)
+
 __all__ = [
+    "CanonMethod",
     "CanonModelDatabase",
     "CanonModelProfile",
     "CanonProcedure",
@@ -105,6 +113,11 @@ class CanonModelProfile:
     the firmware range it applies to, and ``support`` the list of
     operations the vendor tool advertises for the series
     (``query``, ``waste:common``, ``waste:black``…).
+
+    ``rows`` keeps the individual rows of the catalogue: a series may have
+    several, each with its own cipher method and its own firmware range.
+    The method that applies is the one whose range covers the firmware of
+    the printer.
     """
 
     name: str
@@ -116,11 +129,44 @@ class CanonModelProfile:
     support: tuple[str, ...] = ()
     aliases: tuple[str, ...] = ()
     source: str = "unknown"
+    rows: tuple[dict[str, object], ...] = ()
 
     @property
     def series(self) -> str:
         """The series the model belongs to, without the ``series`` word."""
         return self.name.removesuffix(" series")
+
+    def methods(self) -> tuple[int, ...]:
+        """The cipher methods the catalogue knows for this series."""
+        found: list[int] = []
+        for row in self.rows:
+            method = row.get("method")
+            if isinstance(method, int) and method not in found:
+                found.append(method)
+        if not found and self.method is not None:
+            found.append(self.method)
+        return tuple(found)
+
+    def method_for_firmware(self, firmware: int | None) -> int | None:
+        """The cipher method that applies to a firmware version.
+
+        The firmware range of a row is compared as a number, the way the
+        catalogue writes it (``0x2040`` is 8256).
+        """
+        if firmware is None:
+            return self.method
+        for row in self.rows:
+            method = row.get("method")
+            minimum = row.get("min")
+            maximum = row.get("max")
+            if not isinstance(method, int):
+                continue
+            if isinstance(minimum, int) and firmware < minimum:
+                continue
+            if isinstance(maximum, int) and firmware > maximum:
+                continue
+            return method
+        return self.method
 
 
 @dataclass
@@ -132,6 +178,13 @@ class CanonModelDatabase:
     #: The vendor operations, keyed by ``waste:common``, ``query:normal``…
     #: Each one is a *selector* followed by a *clear*.
     functions: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: The cipher tables of each method, keyed by the method number the
+    #: ``<printers>`` rows refer to.
+    methods: dict[int, CanonMethod] = field(default_factory=dict)
+    #: The command prefixes of the maintenance protocol, keyed by command
+    #: name (``set_session``, ``get_keyword``…). The ``:action`` entries
+    #: hold the direction of the command.
+    commands: dict[str, bytes] = field(default_factory=dict)
 
     def __len__(self) -> int:
         return len(self.profiles)
@@ -147,6 +200,19 @@ class CanonModelDatabase:
     def procedure(self, slug: str) -> CanonProcedure | None:
         """Return a service-mode procedure by its slug."""
         return self.procedures.get(slug)
+
+    def method(self, number: int | None) -> CanonMethod | None:
+        """Return the cipher tables of a method, by its number."""
+        if number is None:
+            return None
+        return self.methods.get(number)
+
+    def method_of(self, name: str) -> CanonMethod | None:
+        """Return the cipher tables of the method a series uses."""
+        profile = self.get(name)
+        if profile is None:
+            return None
+        return self.method(profile.method)
 
     def resolve(self, query: str) -> CanonModelProfile | None:
         """Find the profile of a series, however it is written.
@@ -185,6 +251,8 @@ def _parse(
     dict[str, CanonModelProfile],
     dict[str, CanonProcedure],
     dict[str, dict[str, str]],
+    dict[int, CanonMethod],
+    dict[str, bytes],
 ]:
     procedures: dict[str, CanonProcedure] = {}
     for slug, entry in document.get("procedures", {}).items():
@@ -212,10 +280,70 @@ def _parse(
             support=tuple(entry.get("support", [])),
             aliases=tuple(entry.get("aliases", [])),
             source=entry.get("source", "unknown"),
+            rows=tuple(dict(row) for row in entry.get("rows", [])),
         )
 
     functions = {label: dict(entry) for label, entry in document.get("functions", {}).items()}
-    return profiles, procedures, functions
+    methods = _parse_methods(document.get("methods", {}))
+    commands = {
+        name: parse_hex_bytes(prefix)
+        for name, prefix in document.get("commands", {}).items()
+        if not name.endswith(":action")
+    }
+    return profiles, procedures, functions, methods, commands
+
+
+def _parse_methods(raw: dict) -> dict[int, CanonMethod]:
+    """Build the cipher tables of each method of the catalogue."""
+    methods: dict[int, CanonMethod] = {}
+    for key, entry in raw.items():
+        try:
+            number = int(key)
+        except (TypeError, ValueError):
+            continue
+
+        keyword = entry.get("keyword", {})
+        command = entry.get("command", {})
+
+        shift: tuple[tuple[tuple[ShiftStep, ...], ...], ...] = tuple(
+            tuple(
+                tuple(
+                    ShiftStep(sign=action.get("sign", ""), data=int(action.get("data", 0)))
+                    for action in program
+                )
+                for program in array
+            )
+            for array in command.get("shift", [])
+        )
+
+        blocks: dict[int, FunctionBlock] = {}
+        for code, block in entry.get("functor_functions", {}).items():
+            try:
+                block_code = int(str(code), 0)
+            except (TypeError, ValueError):
+                continue
+            blocks[block_code] = FunctionBlock(
+                code=block_code,
+                special=parse_hex_bytes(block.get("special", "")),
+                indexes=tuple(int(token, 0) for token in block.get("indexes", [])),
+            )
+
+        methods[number] = CanonMethod(
+            handler=int(entry.get("handler", number)),
+            functor=int(entry.get("functor", 0)),
+            keyword_codes=parse_hex_bytes(keyword.get("codes", "")),
+            keyword_index=parse_hex_bytes(keyword.get("index", "")),
+            keyword_value=parse_hex_bytes(keyword.get("value", "")),
+            command_index=tuple(
+                tuple(parse_hex_bytes(array)) for array in command.get("index", [])
+            ),
+            command_codes=tuple(
+                tuple(parse_hex_bytes(array)) for array in command.get("codes", [])
+            ),
+            command_shift=shift,
+            functions=blocks,
+        )
+    return methods
 
 
 def load_database(path: Path) -> CanonModelDatabase:
@@ -228,8 +356,14 @@ def load_database(path: Path) -> CanonModelDatabase:
     if not path.exists():
         return CanonModelDatabase()
     document = json.loads(path.read_text(encoding="utf-8"))
-    profiles, procedures, functions = _parse(document)
-    return CanonModelDatabase(profiles=profiles, procedures=procedures, functions=functions)
+    profiles, procedures, functions, methods, commands = _parse(document)
+    return CanonModelDatabase(
+        profiles=profiles,
+        procedures=procedures,
+        functions=functions,
+        methods=methods,
+        commands=commands,
+    )
 
 
 @lru_cache(maxsize=1)

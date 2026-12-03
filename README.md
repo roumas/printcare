@@ -51,6 +51,12 @@ and the vendor protocol capabilities of **43 series** are shipped in
 repair goes well: the number of button taps counts exactly, and a wrong count
 starts a mode that *looks* like service mode but answers nothing.
 
+The **read-only** half of the vendor protocol is implemented: the vendor
+control transfers, the session handshake, the obfuscation of the commands,
+and the codec of the device descriptor register. `prnreset canon-probe` opens
+a session on a printer in service mode, reads the live keyword and checks
+the descriptor against the value it is known to have.
+
 **Canon has no write path yet, and this is deliberate.** Canon's maintenance
 protocol is obfuscated, and the register that holds the absorber counter has
 not been identified in a portable way: the counter cannot be read back after a
@@ -161,6 +167,7 @@ prnreset reset waste_ink_pages --device usb:04b8:0106 --live \
         --physical-replaced                      # real write
 prnreset backups --compare a.prnbak b.prnbak    # byte-level diff
 prnreset capture --target 04b8:0106             # record a raw exchange
+prnreset canon-probe --model g6020              # read-only Canon session probe
 ```
 
 `prnreset capture` is the contribution tool: it records what actually goes over

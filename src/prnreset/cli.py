@@ -16,6 +16,7 @@ Commands
 ``reset``      reset one or more counters (dry-run by default)
 ``backups``    list and compare saved backups
 ``capture``    record a raw USB/TCP exchange to help build a manifest
+``canon-probe`` open a Canon maintenance session and read what can be read
 ``doctor``     diagnose the environment (USB backend, drivers, permissions)
 """
 
@@ -513,6 +514,96 @@ def cmd_capture(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_canon_probe(args: argparse.Namespace) -> int:
+    """Open a Canon maintenance session and read what can be read.
+
+    The probe is read-only: it opens a session, reads the live keyword,
+    reads the device descriptor register and checks it against the value
+    it is known to have. It proves the transport works end to end.
+    """
+    from prnreset.core.canon_cipher import CanonCipher
+    from prnreset.core.canon_db import database
+    from prnreset.core.canon_session import CanonSession
+    from prnreset.core.usbprint import UsbPrintTransport
+
+    db = database()
+
+    method_number = 3
+    series = ""
+    profile = None
+    if args.model:
+        profile = db.resolve(args.model)
+        if profile is None:
+            console.print(f"[red]no Canon series matches {args.model!r}[/red]")
+            return 1
+        series = profile.name
+        if profile.method is not None:
+            method_number = profile.method
+
+    method = db.method(method_number)
+    if method is None:
+        console.print(f"[red]the catalogue carries no method {method_number}[/red]")
+        return 1
+    if not method.is_encryption_3:
+        console.print(
+            f"[red]the {series or 'selected series'} uses the functor-{method.functor} "
+            "transform, which is not reverse engineered: only the functor-3 "
+            "transform is implemented.[/red]"
+        )
+        return 1
+    if profile is not None and len(profile.methods()) > 1:
+        console.print(
+            f"[yellow]the {series} has several cipher methods "
+            f"({', '.join(str(m) for m in profile.methods())}), depending on the "
+            f"firmware; the method {method_number} is used[/yellow]"
+        )
+
+    console.print(
+        "[yellow]the printer must be in service mode[/yellow] — follow the "
+        "procedure of the procedure page before running this"
+    )
+
+    transport = UsbPrintTransport(path=args.interface, timeout=args.timeout)
+    try:
+        transport.open()
+    except TransportError as exc:
+        console.print(f"[red]{exc}[/red]")
+        return 1
+
+    session = CanonSession(transport, CanonCipher(method))
+    try:
+        probe = session.probe(length=args.length)
+    except TransportError as exc:
+        console.print(f"[red]{exc}[/red]")
+        return 1
+    finally:
+        transport.close()
+
+    table = Table(title="Canon maintenance session — read-only probe")
+    table.add_column("Step")
+    table.add_column("Result")
+    table.add_row("session keyword", probe.keyword.hex(" "))
+    table.add_row("bound keyword", probe.bound_keyword.hex(" "))
+    table.add_row("firmware version", probe.version.hex(" ") if probe.version else "-")
+    if probe.descriptor is not None:
+        mark = (
+            "matches the known value"
+            if probe.descriptor.matches_known
+            else "DIFFERENT from the known value"
+        )
+        table.add_row(
+            "descriptor 0x84",
+            f"{probe.descriptor.decoded.hex(' ')} ({mark})",
+        )
+    table.add_row(
+        "counter 0x8c (raw, not decoded)",
+        probe.counter_raw.hex(" ") if probe.counter_raw else "-",
+    )
+    console.print(table)
+    console.print("[dim]read-only: no maintenance counter was written[/dim]")
+    return 0
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     console.rule("Environment")
     console.print(f"Platform:  {sys.platform}")
@@ -659,6 +750,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_capture.add_argument("--command", help="file containing the bytes to send")
     p_capture.add_argument("--duration", type=float, default=3.0)
     p_capture.set_defaults(func=cmd_capture)
+
+    p_probe = sub.add_parser(
+        "canon-probe",
+        help="open a Canon maintenance session and read what can be read",
+    )
+    p_probe.add_argument(
+        "--model",
+        help="the Canon series, to pick the cipher method (for instance g6020)",
+    )
+    p_probe.add_argument(
+        "--interface",
+        help="path of the USB printer interface (default: the first one)",
+    )
+    p_probe.add_argument(
+        "--length",
+        type=int,
+        default=64,
+        help="length of the replies to read (default 64)",
+    )
+    p_probe.add_argument(
+        "--timeout",
+        type=float,
+        default=3.0,
+        help="timeout of the USB transfers, in seconds",
+    )
+    p_probe.set_defaults(func=cmd_canon_probe)
 
     p_doctor = sub.add_parser("doctor", help="diagnose the environment")
     p_doctor.set_defaults(func=cmd_doctor)

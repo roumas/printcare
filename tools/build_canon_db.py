@@ -585,6 +585,25 @@ def extract_lists(element: ET.Element | None) -> dict[str, list[str]]:
     return lists
 
 
+def _firmware_version(text: str | None) -> int | None:
+    """Parse a firmware version of the catalogue.
+
+    The versions are **four-digit hexadecimal numbers**, written sometimes
+    with the ``0x`` prefix (``0x00``) and sometimes without (``2030``).
+    The ``<information>`` table settles the ambiguity: it spells the same
+    ranges out (``0000 - 9000``, ``1020 - 9000``).
+    """
+    if text is None:
+        return None
+    text = text.strip()
+    if not text:
+        return None
+    try:
+        return int(text, 16)
+    except ValueError:
+        return None
+
+
 def extract_ipl_capabilities(root: ET.Element) -> dict[str, dict[str, Any]]:
     """Read the per-model capabilities of the ``CANON-IPL`` block.
 
@@ -609,16 +628,19 @@ def extract_ipl_capabilities(root: ET.Element) -> dict[str, dict[str, Any]]:
         support = (row.findtext("support") or "").strip()
         entry = {
             "method": _int_or_none(row.findtext("method")),
-            "min": _int_or_none(row.findtext("min")),
-            "max": _int_or_none(row.findtext("max")),
+            "min": _firmware_version(row.findtext("min")),
+            "max": _firmware_version(row.findtext("max")),
             "support": [part for part in support.split(";") if part],
         }
         existing = capabilities.get(name)
         if existing is None:
-            capabilities[name] = entry
+            existing = dict(entry)
+            existing["rows"] = [dict(entry)]
+            capabilities[name] = existing
             continue
         # A model with several rows: keep the widest range, and merge the
-        # advertised operations.
+        # advertised operations. The rows themselves are kept, because the
+        # method that applies depends on the firmware of the printer.
         existing["min"] = min(
             value for value in (existing["min"], entry["min"]) if value is not None
         )
@@ -628,6 +650,7 @@ def extract_ipl_capabilities(root: ET.Element) -> dict[str, dict[str, Any]]:
         for operation in entry["support"]:
             if operation not in existing["support"]:
                 existing["support"].append(operation)
+        existing["rows"].append(dict(entry))
     return capabilities
 
 
@@ -678,6 +701,122 @@ def _int_or_none(text: str | None) -> int | None:
         return None
 
 
+def extract_commands(root: ET.Element) -> dict[str, str]:
+    """Read the command prefixes of the ``CANON-IPL`` block.
+
+    The block gives, for each command of the maintenance protocol, its
+    direction and its prefix. The prefix is the frame as the vendor tool
+    builds it: ``[cmd][arg_hi][arg_lo][…]``. The ``0x0000000`` word of the
+    catalogue is a single zero byte on the wire, so the prefixes come out
+    as the real on-wire headers.
+    """
+    commands: dict[str, str] = {}
+    block = root.find(".//CANON-IPL/commands")
+    if block is None:
+        return commands
+
+    for command in block:
+        prefix = (command.findtext("prefix") or "").strip()
+        if not prefix:
+            continue
+        action = (command.findtext("action") or "").strip()
+        commands[command.tag] = prefix
+        if action:
+            commands[f"{command.tag}:action"] = action
+    return commands
+
+
+def extract_methods(root: ET.Element) -> dict[str, dict[str, Any]]:
+    """Read the cipher tables of the ``CANON-IPL`` block.
+
+    The block carries one ``<method>`` per cipher family. A method holds
+    the keyword selector (``codes``/``index``/``value``), the command
+    transform (five index arrays, seven code arrays and the shift
+    programs) and, for the functor-3 method, the table of the function
+    blocks.
+
+    The ``<printers>`` rows name the method that applies to a series, and
+    a series may have several methods, each covering a firmware range.
+    """
+    methods: dict[str, dict[str, Any]] = {}
+
+    resolution = root.find(".//CANON-IPL/resolution")
+    default_keyword_value = ""
+    if resolution is not None:
+        for method in resolution.findall("method"):
+            value = (method.findtext("./keyword/value") or "").strip()
+            if value:
+                default_keyword_value = value
+                break
+
+    encoders = root.find(".//CANON-IPL/encoders")
+    if encoders is None:
+        return methods
+
+    for method in encoders.findall("method"):
+        handler = (method.findtext("handler") or "").strip()
+        if not handler:
+            continue
+        functor = (method.findtext("functor") or "").strip()
+        number = _int_or_none(handler)
+        if number is None:
+            continue
+
+        keyword = method.find("keyword")
+        command = method.find("command")
+
+        entry: dict[str, Any] = {
+            "handler": _int_or_none(handler),
+            "functor": _int_or_none(functor),
+            "keyword": {
+                "codes": ((keyword.findtext("codes") if keyword is not None else "") or "").strip(),
+                "index": ((keyword.findtext("index") if keyword is not None else "") or "").strip(),
+                "value": default_keyword_value,
+            },
+        }
+
+        if command is not None:
+            entry["command"] = {
+                "index": [(array.text or "").strip() for array in command.findall("./index/array")],
+                "codes": [(array.text or "").strip() for array in command.findall("./codes/array")],
+                "shift": [
+                    [
+                        [
+                            {
+                                "sign": (action.findtext("sign") or "").strip(),
+                                "data": _int_or_none(action.findtext("data")) or 0,
+                            }
+                            for action in value.findall("action")
+                        ]
+                        for value in array.findall("value")
+                    ]
+                    for array in command.findall("./shift/array")
+                ],
+            }
+
+        blocks: dict[str, dict[str, Any]] = {}
+        functions = method.find("functions")
+        if functions is not None:
+            for function in functions.findall("function"):
+                code = (function.findtext("code") or "").strip()
+                if not code:
+                    continue
+                special = (function.findtext("special") or "").strip()
+                indexes = (function.findtext("indexes") or "").strip()
+                blocks[code] = {
+                    "special": special,
+                    "indexes": [token for token in indexes.split() if token],
+                }
+        if blocks:
+            entry["functor_functions"] = blocks
+
+        # The ``<printers>`` rows name the method by its number, so the
+        # database is keyed by that number.
+        methods[str(number)] = entry
+
+    return methods
+
+
 # --------------------------------------------------------------------------
 # Conversion
 # --------------------------------------------------------------------------
@@ -724,6 +863,8 @@ def convert(root: ET.Element) -> tuple[dict[str, Any], list[str]]:
 
     capabilities = extract_ipl_capabilities(root)
     functions = extract_functions(root)
+    methods = extract_methods(root)
+    commands = extract_commands(root)
 
     models: dict[str, Any] = {}
     for printer in root.findall(".//printer"):
@@ -762,14 +903,16 @@ def convert(root: ET.Element) -> tuple[dict[str, Any], list[str]]:
             "name": "Canon service-mode procedures (ez-reset catalogue)",
             "license": "AGPL-3.0-only",
             "description": (
-                "Per-family service-mode entry procedure for Canon printers, and "
-                "the vendor protocol capabilities the catalogue advertises for "
-                "each model."
+                "Per-family service-mode entry procedure for Canon printers, the "
+                "vendor protocol capabilities the catalogue advertises for each "
+                "model, and the cipher tables of the vendor maintenance protocol."
             ),
             "provenance": PROVENANCE,
         },
         "procedures": procedures,
         "functions": functions,
+        "methods": methods,
+        "commands": commands,
         "models": models,
     }
     return document, warnings
@@ -797,6 +940,22 @@ def render(document: dict[str, Any]) -> str:
         )
         comma = "," if index < len(functions) - 1 else ""
         lines.append(f"  {json.dumps(label)}: {entry}{comma}")
+    lines.append(" },")
+    lines.append(' "methods": {')
+    methods = document["methods"]
+    for index, handler in enumerate(sorted(methods)):
+        entry = json.dumps(
+            methods[handler], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        comma = "," if index < len(methods) - 1 else ""
+        lines.append(f"  {json.dumps(handler)}: {entry}{comma}")
+    lines.append(" },")
+    lines.append(' "commands": {')
+    commands = document["commands"]
+    for index, name in enumerate(sorted(commands)):
+        entry = json.dumps(commands[name], ensure_ascii=False)
+        comma = "," if index < len(commands) - 1 else ""
+        lines.append(f"  {json.dumps(name)}: {entry}{comma}")
     lines.append(" },")
     lines.append(' "models": {')
     models = document["models"]

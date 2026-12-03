@@ -269,6 +269,13 @@ whose range covers the firmware of the printer is the one that applies. The
 `support` list is the set of absorber rows the series can clear: `common`,
 `platen`, `black`, `color`, `away`, `home`.
 
+The firmware versions are **four-digit hexadecimal numbers**, written
+sometimes with the `0x` prefix and sometimes without: the `<information>`
+table settles the ambiguity by spelling the same ranges out (`0000 - 9000`,
+`1020 - 9000`). This project imports them as hexadecimal — reading `2030`
+as decimal would put the MG5500 on the wrong cipher method for every
+firmware.
+
 **Information** — the firmware-range table, with up to three ranges per
 model, used to pick the row.
 
@@ -290,23 +297,61 @@ section (f).
 * the detection of the service-mode USB PID shift, for the models whose
   service PID is documented;
 * a manifest per series, so that `prnreset show g6020` gives the procedure
-  of the G6000 series.
+  of the G6000 series;
+* **the transport** (section d): the vendor control transfers, on top of the
+  Windows `USBPRINT` backend — `src/prnreset/core/canon_usb.py`, with the
+  `VENDOR_SET` / `VENDOR_GET` IOCTLs added to
+  `src/prnreset/core/usbprint.py`;
+* **the cipher** (section f): the functor-3 envelope and the functor-2
+  transform, with the cipher tables imported from the catalogue —
+  `src/prnreset/core/canon_cipher.py`;
+* **the session** (section e): the `set_session` → `get_keyword` handshake,
+  the bare read headers, and the readback registers — 
+  `src/prnreset/core/canon_session.py`;
+* **the `0x84` readback codec** (section g), which is cracked —
+  `src/prnreset/core/canon_codec.py`;
+* a **read-only probe**, `prnreset canon-probe`, that opens a session, reads
+  the live keyword, reads the descriptor register and checks it against the
+  value it is known to have.
 
 **Does not implement, on purpose:**
 
 * **the write.** The counter cannot be read back (section g), and this
   project's safety model requires a verified read-back after every write. A
   Canon reset would therefore be an unverifiable write, which is exactly what
-  this project refuses to do;
-* **the transport.** The vendor control transfers are documented above and
-  the Windows backend already has the `DeviceIoControl` plumbing, but there
-  is nothing to send them yet that could be verified;
-* **the cipher.** It is implemented upstream, under a compatible licence, but
-  there is no verified read path to check a frame against.
+  this project refuses to do. `CanonSession.set_command` raises
+  `CanonWriteRefused` rather than leaving a trap for the next contributor;
+* **the `0x8c` codec.** The replies of the counter register can be captured
+  but not interpreted, so the counter has no value to show.
 
 The counter is still **declared** in the manifest, with its label and its
 threshold, and marked as not reachable: the user sees what the machine
 holds, and sees plainly that this project cannot read it yet.
+
+### The cross-validation of the cipher
+
+The cipher tables come from the **catalogue** (`CANON-IPL` → `<encoders>`);
+the expected frames come from the **wire**, captured by the upstream project
+on a real G6020. The two have to agree, byte for byte:
+
+| Frame | Keyword | Expected | Reproduced |
+|---|---|---|---|
+| `set_session` | template default `4D B6 AB 00` | `81 00 00 9a 4d c7 5b …` | yes |
+| `set_command` selector | template default | `85 00 00 9a 4d c7 5b …` | yes |
+| `set_command` clear | template default | `85 00 00 9a 4d c7 5b …` | yes |
+| `set_command` selector | live `e4 7c 5a 00` | `85 00 00 db bb 00 67 …` | yes |
+| `set_command` clear | live `e4 7c 5a 00` | `85 00 00 4d bb 00 67 …` | yes |
+| `set_command` selector | `11 22 33 44` | `85 00 00 70 7e aa 7a …` | yes |
+| `set_command` clear | `11 22 33 44` | `85 00 00 70 7e aa 7a …` | yes |
+
+Seven frames, seven exact matches (`tests/test_canon_cipher.py`). The
+readback codec is checked the same way, against a captured `0x84` reply and
+its keyword (`tests/test_canon_codec.py`).
+
+**This is not a hardware validation.** The frames are the ones the vendor
+tool emits — reproduced from the catalogue's tables — and the readback codec
+is checked against a capture. Neither proves that a printer accepts them.
+That is what the probe is for, and it still needs a printer.
 
 ## (k) Open points
 
@@ -320,13 +365,31 @@ holds, and sees plainly that this project cannot read it yet.
   to be measured, by enumerating before and after the button sequence.
 * **The blocked-service-mode case.** The only documented remedy is replacing
   the EEPROM chip. Whether the block can be lifted another way is open.
+* **The older cipher methods.** 40 of the 43 series use the method 3, whose
+  transform is implemented. The MG5100 and the MG5200 series use the method
+  1, and the MG5500 series uses the method 2 below the firmware `0x2030`
+  (the method 3 above it): those need a different transform, which is not
+  reverse engineered. The cipher refuses them rather than guessing.
+
+  The firmware ranges of the catalogue are **hexadecimal** four-digit
+  numbers — the `<information>` table spells them out (`0000 - 9000`,
+  `1020 - 9000`) — and they are imported as such.
+* **Hardware validation.** The transport, the cipher and the readback codec
+  are validated against published captures, not against a printer.
 
 ## See also
 
-* `resources/db/canon.json` — the generated database.
+* `resources/db/canon.json` — the generated database: the procedures, the
+  capabilities, the command prefixes and the cipher tables.
 * `tools/build_canon_db.py` — the generator, and the guard that fails the
   build when the upstream procedure no longer contains the phrases the
   transcription was made from.
+* `src/prnreset/core/canon_cipher.py` — the obfuscation of the commands.
+* `src/prnreset/core/canon_codec.py` — the obfuscation of the readback
+  registers.
+* `src/prnreset/core/canon_usb.py` — the vendor control transfers.
+* `src/prnreset/core/canon_session.py` — the session, and the refusal to
+  write.
 * `docs/research/epson-counter-decoding.md` — the same discipline applied to
   Epson, where the counter *is* readable.
 * `NOTICE.md` — the attribution of both upstream works.
