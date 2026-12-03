@@ -327,6 +327,10 @@ def _manifest_lane(manifest) -> str:
         return "http"
     if CounterKind.SNMP in kinds:
         return "snmp"
+    if manifest.brand.lower() == "epson":
+        # The EPSON-CTRL frame is only spoken over SNMP (encoded into an
+        # OID) or over USB (IEEE 1284.4). Raw TCP does not carry it.
+        return "snmp"
     return "tcp"
 
 

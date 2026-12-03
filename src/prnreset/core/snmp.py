@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 prn-reset-hub contributors
 
-"""Minimal SNMP v2c client.
+"""Minimal SNMP client.
 
 Why not pysnmp? Two reasons: the dependency tree is heavy for an application
 that only needs GET operations, and pysnmp's asyncio API has changed shape
@@ -14,9 +14,11 @@ This implementation covers exactly what a printer needs:
 * decoding of the value types printers actually return
   (Integer, OctetString, Counter32, Gauge32, TimeTicks, Counter64, Opaque).
 
-Only the community-based ``v2c`` model is supported, which is what essentially
-every printer exposes by default. SNMPv3 with authentication is out of scope:
-it would require a crypto stack and the target devices rarely offer it.
+Both community-based versions are supported: ``v2c`` (``version=2``) and
+``v1`` (``version=1``). A few printer firmwares answer only v1 — the Epson
+inkjets, for instance — so the version is a parameter and not a constant.
+SNMPv3 with authentication is out of scope: it would require a crypto stack
+and the target devices rarely offer it.
 """
 
 from __future__ import annotations
@@ -24,7 +26,20 @@ from __future__ import annotations
 import socket
 from dataclasses import dataclass
 
-__all__ = ["SnmpClient", "SnmpError", "SnmpVarBind", "bytes_to_oid", "oid_to_bytes"]
+from prnreset.core.transport import ProtocolError, Transport, TransportInfo
+
+__all__ = [
+    "SYS_DESCR_OID",
+    "SnmpClient",
+    "SnmpError",
+    "SnmpTransport",
+    "SnmpVarBind",
+    "bytes_to_oid",
+    "oid_to_bytes",
+]
+
+#: The description of the device, the one object every SNMP agent has.
+SYS_DESCR_OID = "1.3.6.1.2.1.1.1.0"
 
 
 class SnmpError(Exception):
@@ -350,3 +365,105 @@ class SnmpClient:
             results.append(binding)
             current = binding.oid
         return results
+
+
+class SnmpTransport(Transport):
+    """The standard SNMP channel, for the printers that speak the MIB.
+
+    This is the transport of the laser printers whose consumables are
+    described by the **Printer MIB** (RFC 2790 / RFC 3805). It is a
+    request/response channel: the counters are read with SNMP GETs, not
+    with a byte stream, so the stream interface of :class:`Transport` is
+    refused.
+    """
+
+    #: SNMP carries OIDs, not PJL.
+    supports_pjl = False
+
+    def __init__(
+        self,
+        host: str,
+        community: str = "public",
+        port: int = 161,
+        *,
+        timeout: float = 3.0,
+        version: int = 2,
+        info: TransportInfo | None = None,
+    ) -> None:
+        self.host = host
+        self.community = community
+        self.port = port
+        self.timeout = timeout
+        self.version = version
+        self.info = info or TransportInfo(
+            kind="snmp",
+            identifier=f"{host}:{port}",
+            description=f"SNMP ({host})",
+        )
+
+    # ------------------------------------------------------------ lifecycle
+
+    def open(self) -> None:
+        # SNMP is connectionless: there is nothing to open.
+        return
+
+    def close(self) -> None:
+        return
+
+    # --------------------------------------------------------------- traffic
+
+    def write(self, data: bytes) -> int:
+        raise ProtocolError("the SNMP channel is request/response only: use GET on an OID")
+
+    def read(self, size: int = 4096, timeout: float = 1.0) -> bytes:
+        raise ProtocolError("the SNMP channel is request/response only: use GET on an OID")
+
+    def exchange(self, data: bytes, *, timeout: float = 2.0, settle: float = 0.15) -> bytes:
+        raise ProtocolError("the SNMP channel is request/response only: use GET on an OID")
+
+    # --------------------------------------------------------------- helpers
+
+    @property
+    def client(self) -> SnmpClient:
+        return SnmpClient(
+            self.host,
+            community=self.community,
+            port=self.port,
+            timeout=self.timeout,
+            version=self.version,
+        )
+
+    def model_name(self) -> str:
+        """The description the printer reports about itself.
+
+        ``sysDescr`` is the only object every SNMP agent implements, and
+        the manufacturers put the model name in it.
+        """
+        value = self._get_octets(SYS_DESCR_OID)
+        if not value:
+            return ""
+        return value.decode("latin-1", errors="replace").strip()
+
+    def _get_octets(self, oid: str) -> bytes | None:
+        """GET an OID, retrying in SNMPv1 when v2c gets no answer.
+
+        A few printer firmwares answer only v1 — the Epson inkjets, for
+        instance — and a silent v2c GET looks exactly like a printer that
+        is switched off.
+        """
+        last_error: SnmpError | None = None
+        for version in (self.version, 1):
+            client = SnmpClient(
+                self.host,
+                community=self.community,
+                port=self.port,
+                timeout=self.timeout,
+                version=version,
+            )
+            try:
+                return client.get_octets(oid)
+            except SnmpError as exc:
+                last_error = exc
+        if last_error is not None:
+            raise last_error
+        return None

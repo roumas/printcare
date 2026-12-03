@@ -22,6 +22,7 @@ from prnreset.core.epson_usb import EpsonCtrlUsbTransport
 from prnreset.core.http import HttpTransport
 from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
 from prnreset.core.safety import SafetyPolicy
+from prnreset.core.snmp import SnmpTransport
 from prnreset.core.tcp import TcpTransport
 from prnreset.core.transport import Transport, TransportError
 from prnreset.core.usb import UsbTransport
@@ -56,7 +57,17 @@ def build_transport(
     if device.kind in ("snmp", "epson-snmp"):
         host, _, port_text = device.identifier.partition(":")
         port = int(port_text) if port_text else manifest.network.snmp_port
-        return EpsonCtrlSnmpTransport(
+        if manifest.brand.lower() == "epson":
+            # Epson does not answer EPSON-CTRL on raw bulk endpoints: the
+            # command travels on the IEEE 1284.4 channel of the Windows
+            # USB printer interface, or on SNMP, with the frame encoded
+            # into an OID.
+            return EpsonCtrlSnmpTransport(
+                host,
+                community=manifest.network.snmp_community,
+                port=port,
+            )
+        return SnmpTransport(
             host,
             community=manifest.network.snmp_community,
             port=port,

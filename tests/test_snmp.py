@@ -25,6 +25,8 @@ class FakeSnmpAgent(threading.Thread):
         self.oid = oid
         self.value = value
         self.tag = tag
+        #: The SNMP versions the agent answers: 0 = v1, 1 = v2c.
+        self.versions = {0, 1}
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", 0))
         self.sock.settimeout(5.0)
@@ -46,7 +48,7 @@ class FakeSnmpAgent(threading.Thread):
             if response:
                 self.sock.sendto(response, addr)
 
-    def _build_response(self, request: bytes) -> bytes:
+    def _build_response(self, request: bytes) -> bytes | None:
         from prnreset.core.snmp import (
             _decode_tlv,
             _encode_integer,
@@ -58,7 +60,11 @@ class FakeSnmpAgent(threading.Thread):
         # Walk the request to extract the request-id TLV from the PDU.
         _, body, _ = _decode_tlv(request, 0)
         offset = 0
-        _, _version, offset = _decode_tlv(body, offset)
+        _, version_raw, offset = _decode_tlv(body, offset)
+        version = int.from_bytes(version_raw, "big") if version_raw else 0
+        if version not in self.versions:
+            # An agent that does not speak that version stays silent.
+            return None
         _, _community, offset = _decode_tlv(body, offset)
         _pdu_tag, pdu, offset = _decode_tlv(body, offset)
         rid_tag, rid_value, _ = _decode_tlv(pdu, 0)
@@ -73,7 +79,9 @@ class FakeSnmpAgent(threading.Thread):
             + _encode_integer(0)
             + _encode_tlv(0x30, varbind)
         )
-        body_out = _encode_integer(1) + _encode_octet_string(b"public") + _encode_tlv(0xA2, pdu_out)
+        body_out = (
+            _encode_integer(version) + _encode_octet_string(b"public") + _encode_tlv(0xA2, pdu_out)
+        )
         return _encode_tlv(0x30, body_out)
 
     def stop(self) -> None:
@@ -133,3 +141,39 @@ def test_the_version_field_is_the_wire_version() -> None:
     # SNMPv2c. It is not the same number as the ``version`` argument.
     assert _request_version_field(1) == 0
     assert _request_version_field(2) == 1
+
+
+def test_the_snmp_transport_refuses_the_stream_interface() -> None:
+    from prnreset.core.snmp import SnmpTransport
+    from prnreset.core.transport import ProtocolError
+
+    transport = SnmpTransport("127.0.0.1", port=1)
+    assert not transport.supports_pjl
+    with pytest.raises(ProtocolError):
+        transport.write(b"x")
+    with pytest.raises(ProtocolError):
+        transport.read()
+    with pytest.raises(ProtocolError):
+        transport.exchange(b"x")
+
+
+def test_the_snmp_transport_reads_the_system_description(agent: FakeSnmpAgent) -> None:
+    from prnreset.core.snmp import SYS_DESCR_OID, SnmpTransport
+
+    agent.oid = SYS_DESCR_OID
+    agent.tag = 0x04
+    agent.value = b"Lexmark CX510de version NH63.GM.N639"
+    transport = SnmpTransport("127.0.0.1", port=agent.port, timeout=3.0)
+    assert transport.model_name() == "Lexmark CX510de version NH63.GM.N639"
+
+
+def test_the_snmp_transport_falls_back_to_v1(agent: FakeSnmpAgent) -> None:
+    """A printer that only answers SNMPv1 is still identified."""
+    from prnreset.core.snmp import SYS_DESCR_OID, SnmpTransport
+
+    agent.oid = SYS_DESCR_OID
+    agent.tag = 0x04
+    agent.value = b"EPSON Built-in Print Server"
+    agent.versions = {0}  # v1 only
+    transport = SnmpTransport("127.0.0.1", port=agent.port, timeout=2.0, version=2)
+    assert transport.model_name() == "EPSON Built-in Print Server"

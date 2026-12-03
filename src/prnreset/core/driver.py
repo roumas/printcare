@@ -426,14 +426,30 @@ class Driver(abc.ABC):
         return transport.info.key()
 
     def probe_identity(self, transport: Transport) -> dict[str, str]:
-        """Send ``@PJL INFO ID`` and parse the answer."""
-        if not getattr(transport, "supports_pjl", True):
-            return {}
-        try:
-            payload = transport.exchange(pjl.info_id(), timeout=3.0)
-        except TransportError:
-            return {}
-        return pjl.parse_device_id(payload)
+        """Identify the printer.
+
+        The usual way is ``@PJL INFO ID``; the channels that do not speak
+        PJL (SNMP, the embedded web server) identify the machine in their
+        own way, and the transport is asked for it.
+        """
+        if getattr(transport, "supports_pjl", True):
+            try:
+                payload = transport.exchange(pjl.info_id(), timeout=3.0)
+            except TransportError:
+                payload = b""
+            identity = pjl.parse_device_id(payload)
+            if identity:
+                return identity
+
+        getter = getattr(transport, "model_name", None)
+        if callable(getter):
+            try:
+                model = str(getter()).strip()
+            except TransportError:
+                model = ""
+            if model:
+                return {"MDL": model}
+        return {}
 
     def decode_storage_values(self, payload: bytes) -> dict[str, Any]:
         """Decode every byte counter of the manifest out of a raw payload.

@@ -16,7 +16,10 @@ from prnreset.core.session import PrinterSession, build_transport
 
 def _session(device: DiscoveredDevice, manifest_id: str) -> PrinterSession:
     registry = build_registry()
-    manifest = registry.require(manifest_id)
+    # ``resolve`` accepts a manifest id and a model name, and falls back to
+    # the generated manifests of the maintenance databases.
+    manifest = registry.resolve(manifest_id)
+    assert manifest is not None, f"unknown manifest: {manifest_id!r}"
     transport = build_transport(device, manifest)
     return PrinterSession(
         device=device,
@@ -89,3 +92,76 @@ def test_binding_a_rebound_manifest_keeps_the_target() -> None:
     session.driver = get_driver(session.manifest)
     session.bind_target()
     assert getattr(session.driver, "base_url", "") == "http://192.168.0.48"
+
+
+def test_the_epson_snmp_lane_carries_the_vendor_protocol() -> None:
+    from prnreset.core.epson_snmp import EpsonCtrlSnmpTransport
+
+    device = DiscoveredDevice(
+        kind="snmp",
+        identifier="192.168.0.40:161",
+        description="XP-700 Series",
+        extra={"host": "192.168.0.40"},
+    )
+    session = _session(device, "XP-700 Series")
+    assert isinstance(session.transport, EpsonCtrlSnmpTransport)
+
+
+def test_the_generic_snmp_lane_carries_the_mib() -> None:
+    from prnreset.core.snmp import SnmpTransport
+
+    device = DiscoveredDevice(
+        kind="snmp",
+        identifier="192.168.0.50:161",
+        description="ECOSYS M2040dn",
+        extra={"host": "192.168.0.50"},
+    )
+    session = _session(device, "kyocera.ecosys-m2040dn")
+    assert isinstance(session.transport, SnmpTransport)
+
+
+def test_the_epson_never_goes_through_raw_tcp() -> None:
+    # The EPSON-CTRL frame is only spoken over SNMP (encoded into an OID)
+    # or over USB (IEEE 1284.4): raw TCP does not carry it.
+    from prnreset.cli import _manifest_lane
+
+    registry = build_registry()
+    epson = registry.resolve("XP-700 Series")
+    assert epson is not None
+    assert _manifest_lane(epson) == "snmp"
+    assert _manifest_lane(registry.require("lexmark.cx510de")) == "http"
+
+
+def test_the_identity_falls_back_to_the_channel() -> None:
+    # A channel that does not speak PJL still identifies the printer.
+    from prnreset.core.transport import Transport, TransportInfo
+
+    class NamedTransport(Transport):
+        supports_pjl = False
+
+        def __init__(self) -> None:
+            self.info = TransportInfo(kind="fake", identifier="fake:0", description="Fake")
+
+        def open(self) -> None:
+            pass
+
+        def close(self) -> None:
+            pass
+
+        def write(self, data: bytes) -> int:
+            return len(data)
+
+        def read(self, size: int = 4096, timeout: float = 1.0) -> bytes:
+            return b""
+
+        def exchange(self, data: bytes, *, timeout: float = 2.0, settle: float = 0.15) -> bytes:
+            return b""
+
+        def model_name(self) -> str:
+            return "ECOSYS M2040dn"
+
+    registry = build_registry()
+    driver = get_driver(registry.require("kyocera.ecosys-m2040dn"))
+    detection = driver.detect(NamedTransport())
+    assert detection.matched
+    assert detection.identity["MDL"] == "ECOSYS M2040dn"
