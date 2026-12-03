@@ -92,8 +92,15 @@ if (Test-Path "src/prnreset/resources/icon.ico") {
 
 $arguments += "packaging/gui_entry.py"
 
-& $python @arguments
-if ($LASTEXITCODE -ne 0) {
+# PyInstaller writes its progress log to stderr. With ErrorActionPreference
+# set to Stop, PowerShell turns that log into a terminating error and aborts
+# the build halfway through. The exit code is the only signal that matters.
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+& $python @arguments 2>&1 | ForEach-Object { Write-Host $_ }
+$buildExitCode = $LASTEXITCODE
+$ErrorActionPreference = $previousPreference
+if ($buildExitCode -ne 0) {
     Write-Host "Build failed." -ForegroundColor Red
     exit 1
 }
