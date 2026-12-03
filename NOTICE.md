@@ -199,6 +199,15 @@ protocol**, as measured on a real PIXMA G6020:
 - the **readback codec** of the `0x84` descriptor register — a keyword-XOR
   stream with a fixed selection table — recovered by the upstream from 40
   captured sessions. Implemented in `src/prnreset/core/canon_codec.py`;
+- the **dataset format** of the readback sessions (`{i, kw, r84, r8c,
+  ok84}`), which the upstream's analysis script consumes. Implemented in
+  `src/prnreset/core/canon_dataset.py`, so the datasets are
+  interchangeable;
+- the **negative results** on the `0x8c` counter codec — not a per-byte
+  keyword XOR, addition or multiplication, not GF(2)-linear in the three
+  keyword bytes, and no LCG, GF(256) or permutation match. The offline
+  analysis that reproduces them, and that goes beyond them, is in
+  `src/prnreset/core/canon_crack.py`;
 - the **commit behaviour** — a reset is only committed by a clean power-button
   shutdown, not by unplugging the printer.
 

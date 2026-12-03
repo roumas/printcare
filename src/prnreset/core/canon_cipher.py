@@ -60,6 +60,7 @@ __all__ = [
     "bind_keyword",
     "cipher_for",
     "envelope3",
+    "functor2_keystream",
     "functor2_transform",
     "functor3_encrypt",
     "lcg16",
@@ -280,6 +281,29 @@ def functor2_transform(
     return bytes(out)
 
 
+def functor2_keystream(
+    method: CanonMethod,
+    *,
+    seed_source: bytes,
+) -> bytes:
+    """The keystream the functor-2 transform uses, position by position.
+
+    It is the part of the transform that does not depend on the subject:
+    extracting it is what lets an analyst compare two replies without
+    knowing what they decode to.
+    """
+    seed = seed_fold(seed_source)
+    index_array, codes_array, shift_table = _derive(method, seed)
+    size = len(index_array)
+    out = bytearray(size)
+    for position in range(size):
+        source = index_array[position % len(index_array)] % size
+        code = codes_array[source % len(codes_array)]
+        shift = shift_table[source % len(shift_table)]
+        out[position] = ((seed >> (shift & 0x1F)) ^ code) & 0xFF
+    return bytes(out)
+
+
 def envelope3(method: CanonMethod, app_frame: bytes) -> bytes:
     """The deterministic 20-byte functor-3 envelope of a frame."""
     if len(app_frame) < KEYWORD_LEN:
@@ -344,6 +368,17 @@ class CanonCipher:
     def bind(self, device_keyword: bytes) -> bytes:
         """Rebind the cipher to a live device keyword."""
         self._bound = bind_keyword(self.method, device_keyword)
+        return self._bound
+
+    def bind_template(self) -> bytes:
+        """Rebind the cipher to the catalogue's default keyword.
+
+        The session-open frame is enciphered with the template default —
+        the live keyword is not known before the session is open. So a
+        cipher that was bound to a live keyword has to be put back on
+        the template before the *next* session is opened.
+        """
+        self._bound = bind_keyword(self.method, self.method.keyword_value)
         return self._bound
 
     def encipher(self, app_frame: bytes) -> bytes:

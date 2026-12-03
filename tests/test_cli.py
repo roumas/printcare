@@ -30,6 +30,8 @@ def test_parser_builds() -> None:
         ["backups"],
         ["capture", "--target", "04b8:0106"],
         ["canon-probe", "--model", "g6020"],
+        ["canon-dataset", "--count", "5"],
+        ["canon-analyse", "captures/canon-codec.json"],
         ["doctor"],
     ],
 )

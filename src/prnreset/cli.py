@@ -17,6 +17,8 @@ Commands
 ``backups``    list and compare saved backups
 ``capture``    record a raw USB/TCP exchange to help build a manifest
 ``canon-probe`` open a Canon maintenance session and read what can be read
+``canon-dataset`` collect the read-only sessions the counter analysis needs
+``canon-analyse`` analyse a collected dataset and try to crack the codec
 ``doctor``     diagnose the environment (USB backend, drivers, permissions)
 """
 
@@ -604,6 +606,164 @@ def cmd_canon_probe(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_canon_dataset(args: argparse.Namespace) -> int:
+    """Collect the read-only sessions the counter analysis needs.
+
+    Every session is read-only: the session is opened, the keyword is
+    read, and the two status registers are read. No maintenance counter
+    is written.
+    """
+    from prnreset.core.canon_cipher import CanonCipher
+    from prnreset.core.canon_dataset import collect_dataset, write_dataset
+    from prnreset.core.canon_db import database
+    from prnreset.core.canon_session import CanonSession
+    from prnreset.core.usbprint import UsbPrintTransport
+
+    db = database()
+
+    method_number = 3
+    series = ""
+    if args.model:
+        profile = db.resolve(args.model)
+        if profile is None:
+            console.print(f"[red]no Canon series matches {args.model!r}[/red]")
+            return 1
+        series = profile.name
+        if profile.method is not None:
+            method_number = profile.method
+
+    method = db.method(method_number)
+    if method is None:
+        console.print(f"[red]the catalogue carries no method {method_number}[/red]")
+        return 1
+    if not method.is_encryption_3:
+        console.print(
+            f"[red]the {series or 'selected series'} uses the functor-{method.functor} "
+            "transform, which is not reverse engineered: only the functor-3 "
+            "transform is implemented.[/red]"
+        )
+        return 1
+
+    console.print(
+        "[yellow]the printer must be in service mode[/yellow] — follow the "
+        "procedure of the procedure page before running this"
+    )
+
+    transport = UsbPrintTransport(path=args.interface, timeout=args.timeout)
+    try:
+        transport.open()
+    except TransportError as exc:
+        console.print(f"[red]{exc}[/red]")
+        return 1
+
+    session = CanonSession(transport, CanonCipher(method))
+    try:
+        with console.status(f"collecting {args.count} read-only sessions…"):
+            rows = collect_dataset(
+                session,
+                args.count,
+                length=args.length,
+                pause=args.pause,
+            )
+    except TransportError as exc:
+        console.print(f"[red]{exc}[/red]")
+        return 1
+    finally:
+        transport.close()
+
+    write_dataset(args.output, rows)
+
+    good = sum(1 for row in rows if row.descriptor_ok)
+    table = Table(title="Canon readback dataset")
+    table.add_column("Sessions")
+    table.add_column("Value", justify="right")
+    table.add_row("collected", str(len(rows)))
+    table.add_row("passing the 0x84 oracle", f"{good}/{len(rows)}")
+    table.add_row("written to", str(args.output))
+    console.print(table)
+
+    if good < len(rows):
+        console.print(
+            "[yellow]some sessions failed the descriptor oracle: the printer was "
+            "not really in service mode, or the connection dropped. The failing "
+            "rows are kept but flagged.[/yellow]"
+        )
+    console.print(
+        "[dim]read-only: no maintenance counter was written. Analyse the dataset "
+        f"with: prnreset canon-analyse {args.output}[/dim]"
+    )
+    return 0
+
+
+def cmd_canon_analyse(args: argparse.Namespace) -> int:
+    """Analyse a dataset and try to crack the counter codec.
+
+    The analysis is offline: it reads a dataset of sessions and never
+    touches a printer.
+    """
+    from prnreset.core.canon_crack import analyse_counter
+    from prnreset.core.canon_dataset import read_dataset
+    from prnreset.core.canon_db import database
+
+    if not args.dataset.exists():
+        console.print(
+            f"[red]no dataset at {args.dataset}[/red] — collect one with prnreset canon-dataset"
+        )
+        return 1
+
+    try:
+        rows = read_dataset(args.dataset)
+    except (OSError, ValueError, KeyError) as exc:
+        console.print(f"[red]the dataset could not be read: {exc}[/red]")
+        return 1
+
+    method = None
+    if args.model:
+        profile = database().resolve(args.model)
+        if profile is None:
+            console.print(f"[red]no Canon series matches {args.model!r}[/red]")
+            return 1
+        method = database().method(profile.method)
+
+    report = analyse_counter(rows, method)
+
+    table = Table(title="Canon counter codec — analysis")
+    table.add_column("Step")
+    table.add_column("Result")
+    table.add_row("sessions", str(report.rows))
+    table.add_row("passing the 0x84 oracle", f"{report.good_rows}/{report.rows}")
+    table.add_row(
+        "descriptor codec",
+        "consistent" if report.descriptor_consistent else "INCONSISTENT",
+    )
+    table.add_row(
+        "positions understood",
+        f"{sum(1 for p in report.positions if p.explained)}/{len(report.positions)}",
+    )
+    if report.vector_formulas:
+        table.add_row("whole-vector candidates", ", ".join(report.vector_formulas))
+    if report.plaintext is not None:
+        table.add_row("plaintext", report.plaintext.hex(" "))
+        table.add_row("counter value", str(report.counter_value))
+    console.print(table)
+    console.print(report.verdict)
+
+    if args.table:
+        detail = Table(title="Relative key, position by position")
+        detail.add_column("Position")
+        detail.add_column("Constant")
+        detail.add_column("Explained by")
+        for finding in report.positions:
+            detail.add_row(
+                str(finding.position),
+                "yes" if finding.constant else "no",
+                finding.formula or "-",
+            )
+        console.print(detail)
+
+    return 0 if report.cracked else 2
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     console.rule("Environment")
     console.print(f"Platform:  {sys.platform}")
@@ -776,6 +936,72 @@ def build_parser() -> argparse.ArgumentParser:
         help="timeout of the USB transfers, in seconds",
     )
     p_probe.set_defaults(func=cmd_canon_probe)
+
+    p_dataset = sub.add_parser(
+        "canon-dataset",
+        help="collect the read-only sessions the Canon counter analysis needs",
+    )
+    p_dataset.add_argument(
+        "--count",
+        type=int,
+        default=40,
+        help="number of read-only sessions to run (default 40)",
+    )
+    p_dataset.add_argument(
+        "--output",
+        type=Path,
+        default=Path("captures") / "canon-codec.json",
+        help="where to write the dataset (default captures/canon-codec.json)",
+    )
+    p_dataset.add_argument(
+        "--model",
+        help="the Canon series, to pick the cipher method (for instance g6020)",
+    )
+    p_dataset.add_argument(
+        "--interface",
+        help="path of the USB printer interface (default: the first one)",
+    )
+    p_dataset.add_argument(
+        "--length",
+        type=int,
+        default=64,
+        help="length of the replies to read (default 64)",
+    )
+    p_dataset.add_argument(
+        "--timeout",
+        type=float,
+        default=3.0,
+        help="timeout of the USB transfers, in seconds",
+    )
+    p_dataset.add_argument(
+        "--pause",
+        type=float,
+        default=0.05,
+        help="pause between two sessions, in seconds (default 0.05)",
+    )
+    p_dataset.set_defaults(func=cmd_canon_dataset)
+
+    p_analyse = sub.add_parser(
+        "canon-analyse",
+        help="analyse a collected Canon dataset and try to crack the counter codec",
+    )
+    p_analyse.add_argument(
+        "dataset",
+        nargs="?",
+        type=Path,
+        default=Path("captures") / "canon-codec.json",
+        help="the dataset to analyse (default captures/canon-codec.json)",
+    )
+    p_analyse.add_argument(
+        "--model",
+        help="the Canon series the dataset comes from (for the cipher tables)",
+    )
+    p_analyse.add_argument(
+        "--table",
+        action="store_true",
+        help="print the relative key table, position by position",
+    )
+    p_analyse.set_defaults(func=cmd_canon_analyse)
 
     p_doctor = sub.add_parser("doctor", help="diagnose the environment")
     p_doctor.set_defaults(func=cmd_doctor)

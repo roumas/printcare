@@ -277,6 +277,39 @@ The firmware ranges of the catalogue are four-digit **hexadecimal** numbers
 (the `<information>` table spells them out), and they decide which method
 applies.
 
+### Collecting the data the counter codec needs
+
+The absorber counter lives in the register `0x8c`, and its reply is
+encrypted with the per-session keyword. The codec has not been cracked: the
+upstream project ruled out a per-byte keyword XOR, addition and
+multiplication, a GF(2)-linear key schedule, and an LCG or GF(256)
+keystream — but the dataset it used to reach those conclusions was never
+published.
+
+The dataset is the missing piece, and a printer is the only thing that can
+produce it:
+
+```console
+$ prnreset canon-dataset --count 40 --output captures/canon-codec.json
+$ prnreset canon-analyse captures/canon-codec.json --table
+```
+
+The collection is **read-only**: the only frame that leaves the host is the
+session open, which touches the printer's session state and not its
+maintenance counters. Each session is checked against the known `0x84`
+codec, so a row that comes from a half-open session is flagged rather than
+silently poisoning the analysis.
+
+The analysis is **offline** and exploits the one property that makes the
+problem tractable: if the reply is a constant plaintext hidden under a key
+that depends on the keyword, the plaintext cancels out when two sessions
+are compared. The *relative* key of every position can then be computed
+without knowing it, and a family of candidate key schedules is tested
+against that table.
+
+The dataset format is the upstream's, so a dataset collected here can be
+analysed with the upstream script, and the other way round.
+
 ### If you want a Canon model described by hand
 
 Write a YAML manifest in `src/prnreset/resources/manifests/canon/`, as for any

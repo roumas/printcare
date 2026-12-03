@@ -57,6 +57,12 @@ and the codec of the device descriptor register. `prnreset canon-probe` opens
 a session on a printer in service mode, reads the live keyword and checks
 the descriptor against the value it is known to have.
 
+The **counter** register (`0x8c`) is still encrypted with a codec that has
+not been cracked, and cracking it needs data only a printer can produce.
+Both halves of that toolchain are shipped: `prnreset canon-dataset` collects
+the read-only sessions, and `prnreset canon-analyse` tries to crack the
+codec offline and reports what it found.
+
 **Canon has no write path yet, and this is deliberate.** Canon's maintenance
 protocol is obfuscated, and the register that holds the absorber counter has
 not been identified in a portable way: the counter cannot be read back after a
@@ -168,6 +174,8 @@ prnreset reset waste_ink_pages --device usb:04b8:0106 --live \
 prnreset backups --compare a.prnbak b.prnbak    # byte-level diff
 prnreset capture --target 04b8:0106             # record a raw exchange
 prnreset canon-probe --model g6020              # read-only Canon session probe
+prnreset canon-dataset --count 40               # collect the codec dataset
+prnreset canon-analyse                          # crack the counter codec offline
 ```
 
 `prnreset capture` is the contribution tool: it records what actually goes over

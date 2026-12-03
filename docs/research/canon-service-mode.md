@@ -353,10 +353,60 @@ tool emits — reproduced from the catalogue's tables — and the readback codec
 is checked against a capture. Neither proves that a printer accepts them.
 That is what the probe is for, and it still needs a printer.
 
+### The two lanes
+
+The upstream project observes **two transports** for the same maintenance
+payload, and they must not be confused:
+
+| Lane | Setup | Data stage | Payload |
+|---|---|---|---|
+| **usbprint** (Windows, `usbprint.sys`) | `bmRequestType 0x41` / `0xC1`, recipient = interface | the **whole frame**, prefix included | enciphered |
+| **raw WinUSB** (the vendor tool) | `bmRequestType 0x40`, recipient = device | the payload only | clear |
+
+This project implements the **usbprint lane**, because it is the one a
+Windows application reaches through the printer driver, and because the
+byte-exact ground-truth frames were captured on it. The raw-WinUSB lane
+appears in the upstream's `ctrl-reset-sample-20260601` capture, where the
+absorber reset is `bmRequestType 0x40 / bRequest 0x85 / data 00 03 01 03 07`.
+
+### The counter codec, and the data it needs
+
+The `0x8c` reply is obfuscated with the per-session keyword. The upstream
+established that it is **not** a per-byte keyword XOR, addition or
+multiplication, that it is **not** GF(2)-linear in the three keyword bytes,
+and that no LCG, GF(256) or permutation matches. It recovered the `0x84`
+codec the same way, from a dataset of 40 sessions.
+
+**That dataset was never published.** It lived in `/tmp` on the author's
+machine, and the upstream repository carries the capture *script* but not
+the capture *data*. So the counter codec cannot be cracked from the
+published material alone — it needs a printer.
+
+This project therefore ships both halves of the missing tool:
+
+* `prnreset canon-dataset --count 40` runs the read-only sessions and
+  writes the dataset (`src/prnreset/core/canon_dataset.py`). Every session
+  is checked against the known `0x84` codec, so a half-open session is
+  flagged instead of poisoning the analysis. The format is the upstream's,
+  so the datasets are interchangeable.
+* `prnreset canon-analyse` reads a dataset and tries to crack the codec
+  (`src/prnreset/core/canon_crack.py`). It works **offline**, on the
+  cancellation that makes the problem tractable: if the reply is a constant
+  plaintext hidden under a key that depends on the keyword, the plaintext
+  cancels out between two sessions, and the *relative* key of every
+  position can be computed without knowing it. A family of candidate key
+  schedules is then tested against that table, and the ones that hold are
+  reported by name.
+
+When no candidate holds, the analysis still publishes the relative key
+table: it is the raw material a human needs to recognise the schedule.
+
 ## (k) Open points
 
 * **Which register holds the absorber counter?** `0x8c` is the candidate;
   its codec is not cracked. Until it is, no value can be read.
+  The toolchain to crack it is shipped (`canon-dataset`, `canon-analyse`);
+  what is missing is a printer to collect the data.
 * **The model-to-series mapping.** The catalogue only knows series. The
   mapping of a specific model to its series is documented upstream for the
   G6020 (→ G6000 series) and is the only one this project asserts. Every
@@ -387,6 +437,10 @@ That is what the probe is for, and it still needs a printer.
 * `src/prnreset/core/canon_cipher.py` — the obfuscation of the commands.
 * `src/prnreset/core/canon_codec.py` — the obfuscation of the readback
   registers.
+* `src/prnreset/core/canon_dataset.py` — the collection of the readback
+  sessions.
+* `src/prnreset/core/canon_crack.py` — the offline analysis of the counter
+  codec.
 * `src/prnreset/core/canon_usb.py` — the vendor control transfers.
 * `src/prnreset/core/canon_session.py` — the session, and the refusal to
   write.

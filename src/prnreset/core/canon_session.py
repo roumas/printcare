@@ -134,9 +134,15 @@ class CanonSession:
         This sends one enciphered ``set_session`` frame. It changes the
         state of the printer's session, **not** its maintenance counters:
         no EEPROM byte is written.
+
+        The frame is enciphered with the catalogue's default keyword, so
+        a cipher that was bound to the keyword of a previous session is
+        put back on the default first: the live keyword is not known
+        before the session is open.
         """
         frame = self._command("set_session")
         if self._cipher is not None:
+            self._cipher.bind_template()
             frame = self._cipher.frame(frame)
         vendor_set_setup(frame)  # validates the length before touching the wire
         self._control.vendor_set(frame)
