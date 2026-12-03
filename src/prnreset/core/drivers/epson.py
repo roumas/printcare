@@ -1,37 +1,62 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+#
 # Copyright (C) 2026 prn-reset-hub contributors
+#
+# The EPSON-CTRL protocol and the maintenance database used here come from
+# the open-source projects listed in NOTICE.md.
 
 """Epson driver.
 
-Epson inkjets expose their waste-ink counter in the printer's EEPROM/NVRAM.
-Accessing it requires the printer to be in **service mode**, which is entered
-with a physical button combination and changes the USB product ID.
+Epson inkjets keep their waste-ink counters in the printer's EEPROM (NVRAM).
+The printer exposes them through a vendor command called **EPSON-CTRL**,
+which travels either over USB (through the IEEE 1284.4 / D4 channel) or over
+SNMP (with the command frame encoded as a dotted OID).
 
-The VID/PID pairs below are the documented public values:
+This driver therefore has three jobs:
 
-* ``0x04B8`` - Epson USB vendor ID.
-* ``0x0106`` / ``0x0113`` / ``0x0115`` - common service-mode PIDs across the
-  ET/WF/TM ranges. The exact PID depends on the model and firmware.
+**Find the model.** The read key, the write key and the addresses of the
+counters differ from one model to the next. They are looked up in the
+maintenance database (``resources/db/epson.json``), which covers more than
+1 200 models. The model is identified from the IEEE 1284 identification
+string over USB, from the model-name OID over SNMP, or from the manifest.
 
-What this driver does today
-----------------------------
-* Identifies the printer over USB and over TCP using ``@PJL INFO ID``.
-* Detects service mode by observing a change of USB PID.
-* Reads counters declared as PJL/SNMP in the manifest.
-* Reports clearly that raw EEPROM access is **not yet implemented** for a
-  given model rather than writing blindly.
+**Read the counters.** The cells the counters occupy are read one by one,
+then assembled into a value following the upstream convention: the address
+list is reversed and the cells are read as a big-endian integer. A
+divider, when the database provides one, turns the raw value into a
+percentage.
 
-What a contributor can add
----------------------------
-Capturing the EEPROM read/write command sequence for a model and declaring it
-in the manifest as a byte counter turns this into a full read/write driver.
-See ``docs/reverse-engineering.md``.
+**Write the counters.** The protocol writes one cell at a time. The
+printer answers ``:OK;`` on success, but that answer is **not** proof:
+some firmwares acknowledge a write they actually refused. Every cell is
+therefore read back after the write, and a write that cannot be confirmed
+is reported as a failure.
+
+A note on the scope of a reset
+------------------------------
+Epson does not have one counter per tank. The waste counters share their
+cells with the flags that track them, so resetting "the main waste
+counter" means writing the whole set of reset values of the model — the
+same thing the reference implementations do. The driver is explicit about
+it: the reset map of the profile is what gets written.
 """
 
 from __future__ import annotations
 
-from prnreset.core.driver import DetectionResult, Driver, register_driver
-from prnreset.core.transport import TransportError
+from typing import Any
+
+from prnreset.core.driver import CounterReading, DetectionResult, Driver, register_driver
+from prnreset.core.epson_ctrl import (
+    CMD_EEPROM,
+    build_frame,
+    parse_eeprom_answer,
+    read_payload,
+    write_acknowledged,
+    write_payload,
+)
+from prnreset.core.epson_db import EpsonModelProfile, database
+from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
+from prnreset.core.transport import ProtocolError, Transport, TransportError
 
 __all__ = ["EPSON_VID", "SERVICE_MODE_PIDS", "EpsonDriver"]
 
@@ -50,6 +75,9 @@ SERVICE_MODE_PIDS: frozenset[int] = frozenset(
     }
 )
 
+#: How long a single EEPROM cell read may take, in seconds.
+CELL_TIMEOUT = 3.0
+
 
 @register_driver
 class EpsonDriver(Driver):
@@ -60,11 +88,29 @@ class EpsonDriver(Driver):
     supports_read = True
     supports_write = True
 
-    def detect(self, transport) -> DetectionResult:
+    def __init__(self, manifest: PrinterManifest) -> None:
+        super().__init__(manifest)
+        self.profile: EpsonModelProfile | None = None
+        self._cells: dict[int, int] | None = None
+        self._window: tuple[int, int] = (0, 0)
+
+    # ------------------------------------------------------------ detection
+
+    def detect(self, transport: Transport) -> DetectionResult:
         identity = self.probe_identity(transport)
+        model = identity.get("MDL") or identity.get("MODEL") or ""
+
+        reported = self._model_from_transport(transport)
+        if reported:
+            model = reported
+
+        profile = self.resolve_profile(model) if model else None
+        if profile is None and model:
+            profile = self.resolve_profile(self.manifest.model)
+
         in_service_mode = transport.info.identifier.lower().find("0106") >= 0
 
-        if not identity:
+        if not identity and not profile:
             if in_service_mode:
                 # In service mode the printer often stops answering PJL.
                 return DetectionResult(
@@ -77,14 +123,19 @@ class EpsonDriver(Driver):
                 )
             return DetectionResult(
                 matched=False,
-                reason="no PJL identity and no service-mode PID",
+                reason="no PJL identity and no model in the maintenance database",
             )
 
-        confidence = self.match_identity(identity)
-        description = identity.get("MDL") or identity.get("MODEL") or self.manifest.display_name
+        description = (
+            model or identity.get("MDL") or identity.get("MODEL") or self.manifest.display_name
+        )
+        confidence = self.match_identity(identity) if identity else 0.0
+        if profile is not None and profile.name.lower() == model.lower():
+            confidence = max(confidence, 1.0)
+
         return DetectionResult(
-            matched=confidence > 0,
-            manifest_id=self.manifest.id if confidence > 0 else "",
+            matched=confidence > 0 or profile is not None,
+            manifest_id=self.manifest.id if (confidence > 0 or profile) else "",
             device_key=transport.info.key(),
             description=description,
             identity=identity,
@@ -92,10 +143,209 @@ class EpsonDriver(Driver):
             reason="service mode detected" if in_service_mode else "",
         )
 
-    def read_storage(self, transport) -> bytes:
-        raise TransportError(
-            "raw EEPROM dump is not implemented for this Epson model yet.\n\n"
-            "This is the expected state for a model that has not been captured by "
-            "the community yet. See docs/reverse-engineering.md to contribute the "
-            "read sequence."
-        )
+    def resolve_profile(self, model_name: str) -> EpsonModelProfile | None:
+        """Look a model up in the maintenance database and remember it."""
+        if not model_name:
+            return None
+        profile = database().resolve(model_name)
+        if profile is not None:
+            self.profile = profile
+            self._cells = None
+        return profile
+
+    def _model_from_transport(self, transport: Transport) -> str:
+        """Ask the transport which model it is talking to."""
+        getter = getattr(transport, "model_name", None)
+        if callable(getter):
+            try:
+                return str(getter()).strip()
+            except TransportError:
+                return ""
+        return ""
+
+    def _require_profile(self, transport: Transport) -> EpsonModelProfile:
+        """Return the maintenance profile of the printer, or explain why not."""
+        if self.profile is not None:
+            return self.profile
+
+        reported = self._model_from_transport(transport)
+        profile = self.resolve_profile(reported) if reported else None
+        if profile is None:
+            profile = self.resolve_profile(self.manifest.model)
+        if profile is None:
+            raise ProtocolError(
+                "this model is not in the Epson maintenance database, so its "
+                "EEPROM keys are unknown. Check the model name reported by the "
+                "printer, or contribute the profile to the database."
+            )
+        self._check_manifest_consistency(profile)
+        return profile
+
+    def _check_manifest_consistency(self, profile: EpsonModelProfile) -> None:
+        """Make sure the manifest and the database agree on the counters.
+
+        The manifest describes the counters for the humans; the database
+        carries the machine parameters. When both describe the same
+        counter, they must agree on its cells: a disagreement means the
+        manifest is about another model, and writing on the strength of the
+        manifest alone would touch the wrong bytes.
+        """
+        for counter in self.manifest.counters:
+            known = profile.counter(counter.id)
+            if known is None:
+                continue
+            declared = counter.cell_addresses
+            if declared and tuple(declared) != known.addresses:
+                raise ProtocolError(
+                    f"the manifest and the maintenance database disagree on the "
+                    f"cells of the counter {counter.id!r}: the manifest says "
+                    f"{list(declared)}, the database says {list(known.addresses)}. "
+                    "Refusing to touch the printer until they match."
+                )
+
+    # ---------------------------------------------------------------- reads
+
+    def read_cells(self, transport: Transport, profile: EpsonModelProfile) -> dict[int, int]:
+        """Read every cell the model cares about, and cache the result."""
+        if self._cells is not None:
+            return self._cells
+
+        cells: dict[int, int] = {}
+        for address in profile.tracked_addresses:
+            cells[address] = self.read_cell(transport, profile, address)
+        self._cells = cells
+        return cells
+
+    def read_cell(self, transport: Transport, profile: EpsonModelProfile, address: int) -> int:
+        """Read one EEPROM cell."""
+        frame = build_frame(CMD_EEPROM, read_payload(profile.read_key, address))
+        answer = transport.exchange(frame, timeout=CELL_TIMEOUT)
+        answered, value = parse_eeprom_answer(answer)
+        if answered != address:
+            raise ProtocolError(
+                f"the printer answered for the address {answered} instead of {address}"
+            )
+        return value
+
+    def read_counter(self, transport: Transport, counter: CounterSpec) -> CounterReading:
+        if counter.kind not in (CounterKind.EEPROM, CounterKind.FLASH):
+            return super().read_counter(transport, counter)
+
+        try:
+            profile = self._require_profile(transport)
+            cells = self.read_cells(transport, profile)
+        except TransportError as exc:
+            return CounterReading(counter_id=counter.id, value=None, error=str(exc))
+
+        known = profile.counter(counter.id)
+        if known is not None:
+            return CounterReading(counter_id=counter.id, value=known.decode(cells))
+
+        # The model is known but the database has no counter with this id:
+        # fall back to the cells declared in the manifest.
+        addresses = counter.cell_addresses
+        if not addresses:
+            return CounterReading(
+                counter_id=counter.id,
+                value=None,
+                error="the counter declares no storage cell",
+            )
+        raw = bytes((cells.get(address, 0) & 0xFF) for address in reversed(addresses))
+        value = int.from_bytes(raw, "big")
+        return CounterReading(counter_id=counter.id, value=value)
+
+    def read_storage(self, transport: Transport) -> bytes:
+        """Return the maintenance storage of the printer as a byte blob.
+
+        The blob covers the address window the model uses, starting at the
+        lowest tracked address: byte *i* of the blob is the cell at
+        address ``window_start + i``.
+        """
+        profile = self._require_profile(transport)
+        cells = self.read_cells(transport, profile)
+        low, high = profile.window
+        self._window = (low, high)
+        blob = bytearray(high - low + 1)
+        for address, value in cells.items():
+            blob[address - low] = value & 0xFF
+        return bytes(blob)
+
+    def decode_storage_values(self, payload: bytes) -> dict[str, Any]:
+        """Decode the manifest counters out of a storage blob."""
+        values: dict[str, Any] = {}
+        low = self._window[0] if self._window[0] else 0
+        for counter in self.manifest.counters:
+            if counter.kind not in (CounterKind.EEPROM, CounterKind.FLASH):
+                continue
+            addresses = counter.cell_addresses
+            if not addresses:
+                continue
+            cells = {
+                address: payload[address - low]
+                for address in addresses
+                if 0 <= address - low < len(payload)
+            }
+            if len(cells) != len(addresses):
+                values[counter.id] = "<unreadable: the backup does not cover this counter>"
+                continue
+            raw = bytes(cells[address] for address in reversed(addresses))
+            values[counter.id] = int.from_bytes(raw, "big")
+        return values
+
+    # --------------------------------------------------------------- writes
+
+    def _apply_write(self, transport: Transport, counter: CounterSpec) -> tuple[bool, str]:
+        """Write the reset values of the model, one cell at a time."""
+        profile = self._require_profile(transport)
+        if not profile.reset:
+            return False, (
+                "the maintenance database has no reset map for this model, so "
+                "there is nothing to write"
+            )
+
+        written: list[int] = []
+        for address in sorted(profile.reset):
+            value = profile.reset[address]
+            frame = build_frame(
+                CMD_EEPROM,
+                write_payload(profile.read_key, profile.write_key, address, value),
+            )
+            answer = transport.exchange(frame, timeout=CELL_TIMEOUT)
+            if not write_acknowledged(answer):
+                return False, f"the printer refused the write at address {address}"
+            written.append(address)
+
+        # The cache is stale now: the read-back must hit the printer again.
+        self._cells = None
+
+        # ":OK;" is not proof. Every cell is read back before claiming
+        # success.
+        failures: list[str] = []
+        for address in written:
+            actual = self.read_cell(transport, profile, address)
+            expected = profile.reset[address]
+            if actual != expected:
+                failures.append(f"{address}: expected {expected}, read {actual}")
+
+        if failures:
+            return False, "the write could not be confirmed: " + ", ".join(failures)
+
+        return True, f"{len(written)} cell(s) written and confirmed"
+
+    def restore(self, transport: Transport, backup) -> bool:
+        """Write a captured payload back into the printer's EEPROM."""
+        profile = self._require_profile(transport)
+        payload = backup.payload
+        low = self._window[0] if self._window[0] else 0
+        for address in profile.tracked_addresses:
+            index = address - low
+            if not 0 <= index < len(payload):
+                continue
+            value = payload[index]
+            frame = build_frame(
+                CMD_EEPROM,
+                write_payload(profile.read_key, profile.write_key, address, value),
+            )
+            transport.exchange(frame, timeout=CELL_TIMEOUT)
+        self._cells = None
+        return True

@@ -32,7 +32,6 @@ from PySide6.QtWidgets import (
 )
 
 from prnreset.core import i18n
-from prnreset.core.manifest import ManifestError
 from prnreset.core.session import PrinterSession
 from prnreset.core.transport import TransportError
 from prnreset.ui.widgets.step_card import StepCard
@@ -133,9 +132,8 @@ class ProcedurePage(QWidget):
     def select_manifest(self, manifest_id: str) -> None:
         """Show the procedure for a manifest."""
         registry = self.main_window.registry
-        try:
-            manifest = registry.require(manifest_id)
-        except ManifestError:
+        manifest = registry.resolve_id(manifest_id)
+        if manifest is None:
             return
         self.manifest_id = manifest_id
         self._render_steps(manifest)

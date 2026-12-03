@@ -80,6 +80,12 @@ def test_every_manifest_declares_a_display_name(registry) -> None:
 
 def test_every_manifest_has_at_least_one_counter(registry) -> None:
     for manifest in registry.all():
+        if manifest.id == "epson.generic":
+            # The placeholder manifest is a deliberate exception: it stands
+            # for "the model is not known yet", and the real manifest is
+            # loaded when the printer identifies itself.
+            assert manifest.counters == ()
+            continue
         assert manifest.counters, f"{manifest.id} declares no counter"
 
 

@@ -15,9 +15,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from prnreset.core.backup import Backup
-from prnreset.core.codec import decode_value
 from prnreset.core.discovery import DiscoveredDevice
 from prnreset.core.driver import CounterReading, DetectionResult, Driver, WriteOutcome
+from prnreset.core.epson_snmp import EpsonCtrlSnmpTransport
+from prnreset.core.epson_usb import EpsonCtrlUsbTransport
 from prnreset.core.http import HttpTransport
 from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
 from prnreset.core.safety import SafetyPolicy
@@ -34,11 +35,32 @@ def build_transport(
 ) -> Transport:
     """Create the transport matching a discovered device."""
     if device.kind == "usb":
+        if manifest.brand.lower() == "epson":
+            # Epson does not answer EPSON-CTRL on raw bulk endpoints: the
+            # command travels on the IEEE 1284.4 channel of the Windows
+            # USB printer interface, which needs no driver replacement.
+            return EpsonCtrlUsbTransport(
+                path=device.extra.get("path"),
+                timeout=float(device.extra.get("timeout", 3.0)),
+            )
         vid_text, _, pid_text = device.identifier.partition(":")
         vid = int(vid_text, 16)
         pid = int(pid_text, 16) if pid_text else None
         interface = manifest.usb.interface if manifest.usb else 0
         return UsbTransport(vid, pid, interface=interface)
+    if device.kind in ("usbprint", "epson-usb"):
+        return EpsonCtrlUsbTransport(
+            path=device.extra.get("path"),
+            timeout=float(device.extra.get("timeout", 3.0)),
+        )
+    if device.kind in ("snmp", "epson-snmp"):
+        host, _, port_text = device.identifier.partition(":")
+        port = int(port_text) if port_text else manifest.network.snmp_port
+        return EpsonCtrlSnmpTransport(
+            host,
+            community=manifest.network.snmp_community,
+            port=port,
+        )
     if device.kind == "tcp":
         host, _, port_text = device.identifier.partition(":")
         port = int(port_text) if port_text else manifest.network.pjl_port
@@ -150,14 +172,4 @@ class PrinterSession:
 
     def decoded_storage_values(self, payload: bytes) -> dict[str, Any]:
         """Decode every byte counter from a raw payload."""
-        values: dict[str, Any] = {}
-        for counter in self.manifest.counters:
-            if counter.kind not in (CounterKind.EEPROM, CounterKind.FLASH):
-                continue
-            if counter.offset is None:
-                continue
-            try:
-                values[counter.id] = decode_value(payload, counter.offset, counter.encoding)
-            except ValueError as exc:
-                values[counter.id] = f"<unreadable: {exc}>"
-        return values
+        return self.driver.decode_storage_values(payload)

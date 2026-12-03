@@ -47,6 +47,11 @@ class Transport(abc.ABC):
 
     info: TransportInfo
 
+    #: Whether PJL commands can be sent on this channel. Vendor channels
+    #: (such as the Epson ``EPSON-CTRL`` one) carry their own protocol and
+    #: must not be polluted with PJL.
+    supports_pjl: bool = True
+
     @abc.abstractmethod
     def open(self) -> None:
         """Establish the connection."""

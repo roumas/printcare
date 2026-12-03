@@ -1,0 +1,33 @@
+id: epson.generic
+brand: epson
+model: "Epson (auto-detected)"
+display_name: "Epson — modèle détecté automatiquement"
+aliases:
+  - "epson auto"
+usb:
+  vid: "0x04B8"
+  interface: 0
+network:
+  snmp_community: "public"
+service_mode:
+  required: false
+  steps: []
+  detect:
+    fr: "Aucune procédure de mode service n'est nécessaire : la commande Epson est disponible en fonctionnement normal."
+    en: "No service mode procedure is required: the Epson command is available while the printer is running."
+notes:
+  - fr: "Ce manifeste est provisoire : le modèle exact est lu sur l'imprimante au moment de la connexion, puis le manifeste correspondant est chargé."
+    en: "This manifest is a placeholder: the exact model is read from the printer when connecting, and the matching manifest is then loaded."
+counters: []
+protocol:
+  pjl: false
+  escp: false
+  read_strategy: eeprom_dump
+  write_strategy: eeprom_patch
+  eeprom_access: "Commande propriétaire Epson EPSON-CTRL : trame encodée en OID SNMP, ou canal IEEE 1284.4 sur l'interface USB d'imprimante de Windows."
+  notes:
+    - fr: "Epson n'expose pas de compteur en SNMP standard : il faut passer par la commande propriétaire."
+      en: "Epson exposes no counter over standard SNMP: the vendor command has to be used."
+verified: false
+firmware_known_good: []
+last_reviewed: "2026-12-03"

@@ -46,6 +46,9 @@ __all__ = ["EpsonCtrlSnmpTransport"]
 class EpsonCtrlSnmpTransport(Transport):
     """The ``EPSON-CTRL`` channel, over SNMP."""
 
+    #: The channel carries the Epson vendor protocol, not PJL.
+    supports_pjl = False
+
     def __init__(
         self,
         host: str,

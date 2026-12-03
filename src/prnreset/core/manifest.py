@@ -90,9 +90,47 @@ class Registry:
                 loose.append(manifest)
         return exact + loose
 
+    def resolve(self, query: str) -> PrinterManifest | None:
+        """Find the manifest of a model, falling back to the Epson database.
 
-def _normalize(text: str) -> str:
+        A YAML manifest always wins: the generated ones only exist so that
+        the models of the maintenance database are usable even when nobody
+        has described them by hand yet.
+        """
+        matches = self.match(query)
+        if matches:
+            return matches[0]
+
+        from prnreset.core.epson_manifest import epson_manifest
+
+        return epson_manifest(query)
+
+    def resolve_id(self, manifest_id: str) -> PrinterManifest | None:
+        """Return a manifest by identifier, generating it when needed.
+
+        The models of the Epson maintenance database have an identifier
+        (``epson.l3150``) but no YAML file: they are generated on demand
+        so that they can be addressed like any other manifest.
+        """
+        manifest = self.manifests.get(manifest_id)
+        if manifest is not None:
+            return manifest
+
+        from prnreset.core.epson_manifest import generated_manifest
+
+        return generated_manifest(manifest_id)
+
+
+def normalize(text: str) -> str:
+    """Lower-case a text and strip every separator, for tolerant comparisons.
+
+    ``ET-2750``, ``et 2750`` and ``ET2750`` all normalize to ``et2750``.
+    """
     return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+#: Kept for the internal call sites of the module.
+_normalize = normalize
 
 
 def _iter_yaml_files(directory: Path) -> list[Path]:

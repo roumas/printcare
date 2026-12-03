@@ -5,7 +5,6 @@ display_name: "Epson EcoTank ET-2750"
 aliases:
   - "et2750"
   - "et-2750 series"
-  - "L3250"
 usb:
   vid: "0x04B8"
   pids:
@@ -17,68 +16,66 @@ network:
   snmp_community: "public"
   pjl_port: 9100
 service_mode:
-  required: true
-  steps:
-    - fr: "Éteignez l'imprimante et débranchez le câble USB."
-      en: "Turn the printer off and unplug the USB cable."
-    - fr: "Maintenez le bouton « Alimentation » enfoncé."
-      en: "Press and hold the « Power » button."
-    - fr: "Sans relâcher, appuyez sur le bouton « Arrêt » et comptez 5 secondes."
-      en: "Without releasing it, press the « Stop » button and count 5 seconds."
-    - fr: "Relâchez les deux boutons en même temps."
-      en: "Release both buttons at the same time."
-    - fr: "Rebranchez le câble USB."
-      en: "Reconnect the USB cable."
-  enter_commands:
-    - "HEX:1b 40"
+  required: false
+  steps: []
   detect:
-    fr: "La LED alimentation clignote orange."
-    en: "The power LED blinks orange."
+    fr: "Aucune procédure de mode service n'est nécessaire : la commande Epson est disponible en fonctionnement normal."
+    en: "No service mode procedure is required: the Epson command is available while the printer is running."
 notes:
-  - fr: "L'offset du compteur de pages usagées est à confirmer pour chaque firmware."
-    en: "The used-pages counter offset must be confirmed for each firmware."
+  - fr: "Préférez le réseau (SNMP) : c'est le canal le plus fiable, et le modèle est détecté automatiquement."
+    en: "Prefer the network (SNMP): it is the most reliable channel, and the model is detected automatically."
+  - fr: "Après la réinitialisation, éteignez l'imprimante pendant 10 secondes puis rallumez-la."
+    en: "After the reset, turn the printer off for 10 seconds and back on."
+  - fr: "La réinitialisation du compteur ne vide pas le tampon absorbeur : remplacez-le ou videz-le d'abord."
+    en: "Resetting the counter does not empty the waste pad: replace or drain it first."
 counters:
-  - id: waste_ink_pages
+  - id: main_waste
     label:
-      fr: "Pages depuis le remplacement du tampon"
-      en: "Pages since pad replacement"
+      fr: "Compteur principal d'encre usagée"
+      en: "Main waste-ink counter"
     kind: eeprom
-    offset: 280
-    encoding: uint32_be
+    cells: [48, 49, 47]
+    encoding: uint8
     read_strategy: eeprom_dump
     write_strategy: eeprom_patch
-    threshold: 19000
+    threshold: 100
     writable: true
-    write_offset: 280
+    write_offset: 47
     write_value: 0
+    unit: "%"
     description:
-      fr: "Compteur principal d'encre usagée. À zéro après le changement du tampon absorbeur."
-      en: "Main waste-ink counter. Zeroed after replacing the absorber pad."
-  - id: total_pages
+      fr: "Encre usagée en mode normal, lue dans l'EEPROM. La réinitialisation écrit les dix cellules de remise à zéro du modèle, dont deux remises à 94 qui marquent le maximum du compteur."
+      en: "Waste ink used in normal mode, read from the EEPROM. Resetting writes the model's ten reset cells, two of which are set to 94 and mark the counter maximum."
+  - id: borderless_waste
     label:
-      fr: "Pages imprimées au total"
-      en: "Total pages printed"
+      fr: "Compteur d'encre usagée en mode sans bordure"
+      en: "Borderless waste-ink counter"
     kind: eeprom
-    offset: 276
-    encoding: uint32_be
+    cells: [50, 51, 47]
+    encoding: uint8
     read_strategy: eeprom_dump
-    write_strategy: none
+    write_strategy: eeprom_patch
+    threshold: 100
+    writable: true
+    write_offset: 47
+    write_value: 0
+    unit: "%"
     description:
-      fr: "Compteur de pages cumulé depuis la sortie d'usine."
-      en: "Cumulative page count since factory."
+      fr: "Encre usagée en impression sans bordure. Le diviseur est différent de celui du compteur principal : les deux compteurs n'atteignent pas la même valeur."
+      en: "Waste ink used in borderless printing. Its divider differs from the main counter's: the two do not reach the same value."
 protocol:
-  pjl: true
+  pjl: false
   escp: false
   read_strategy: eeprom_dump
   write_strategy: eeprom_patch
-  eeprom_access: "Commande propriétaire Epson, à capturer avec l'outil de service."
+  eeprom_access: "Commande propriétaire Epson EPSON-CTRL : trame encodée en OID SNMP, ou canal IEEE 1284.4 sur l'interface USB d'imprimante de Windows."
   notes:
-    - fr: "Aucun dump EEPROM implémenté pour ce modèle : la lecture passe par le module Epson."
-      en: "No EEPROM dump implemented for this model: reading goes through the Epson module."
-    - fr: "L'offset du compteur varie selon le firmware : vérifiez avant d'écrire."
-      en: "The counter offset varies by firmware: verify before writing."
+    - fr: "Epson n'expose pas de compteur en SNMP standard : il faut passer par la commande propriétaire."
+      en: "Epson exposes no counter over standard SNMP: the vendor command has to be used."
+    - fr: "La commande d'écriture répond « :OK; » même lorsqu'elle a été refusée : chaque cellule est donc relue après écriture."
+      en: "The write command answers « :OK; » even when it was refused: every cell is read back after the write."
+    - fr: "La clé d'écriture est propre au modèle : une clé erronée fait refuser la commande par l'imprimante."
+      en: "The write key is model-specific: a wrong key makes the printer reject the command."
 verified: false
-firmware_known_good:
-  - "1.04"
-  - "1.05"
+firmware_known_good: []
 last_reviewed: "2026-12-03"

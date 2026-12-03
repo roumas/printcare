@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QComboBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -24,9 +25,18 @@ from PySide6.QtWidgets import (
 )
 
 from prnreset.core import i18n
-from prnreset.core.discovery import DiscoveredDevice, discover_network, discover_usb
+from prnreset.core.discovery import (
+    DiscoveredDevice,
+    discover_network,
+    discover_snmp,
+    discover_usb,
+    discover_usbprint,
+)
 from prnreset.core.driver import get_driver
-from prnreset.core.manifest import ManifestError
+from prnreset.core.epson_db import database
+from prnreset.core.epson_manifest import manifest_from_profile
+from prnreset.core.manifest import ManifestError, normalize
+from prnreset.core.models import PrinterManifest
 from prnreset.core.session import PrinterSession, build_transport
 
 __all__ = ["DetectPage"]
@@ -36,6 +46,12 @@ COL_DESCRIPTION = 1
 COL_MANUFACTURER = 2
 COL_MATCH = 3
 COL_KEY = 4
+
+PROTOCOL_TCP = "tcp"
+PROTOCOL_SNMP = "snmp"
+
+#: Device kinds that speak the Epson vendor protocol.
+EPSON_KINDS = ("usbprint", "epson-usb", "snmp", "epson-snmp")
 
 
 class DetectPage(QWidget):
@@ -65,10 +81,19 @@ class DetectPage(QWidget):
         self.usb_button.clicked.connect(self.scan_usb)
         toolbar.addWidget(self.usb_button)
 
+        self.usbprint_button = QPushButton(i18n.t("detect.scan_usbprint"))
+        self.usbprint_button.clicked.connect(self.scan_usbprint)
+        toolbar.addWidget(self.usbprint_button)
+
         toolbar.addWidget(QLabel(i18n.t("detect.network_label")))
         self.network_input = QLineEdit()
         self.network_input.setPlaceholderText(i18n.t("detect.network_placeholder"))
         toolbar.addWidget(self.network_input, 1)
+
+        self.protocol_combo = QComboBox()
+        self.protocol_combo.addItem(i18n.t("detect.protocol_tcp"), PROTOCOL_TCP)
+        self.protocol_combo.addItem(i18n.t("detect.protocol_snmp"), PROTOCOL_SNMP)
+        toolbar.addWidget(self.protocol_combo)
 
         self.network_button = QPushButton(i18n.t("detect.scan_network"))
         self.network_button.clicked.connect(self.scan_network)
@@ -119,12 +144,33 @@ class DetectPage(QWidget):
         self.devices = discover_usb()
         self._populate()
 
+    def scan_usbprint(self) -> None:
+        """List the Windows USB printer interfaces.
+
+        These carry the Epson vendor protocol and need no driver
+        replacement, which is why they are worth scanning on their own.
+        """
+        self.status.setText(i18n.t("detect.scanning_usbprint"))
+        found = discover_usbprint()
+        known = {device.device_key for device in self.devices}
+        self.devices.extend(d for d in found if d.device_key not in known)
+        self._populate()
+
     def scan_network(self) -> None:
         raw = self.network_input.text().strip()
         if not raw:
             self.status.setText(i18n.t("detect.network_required"))
             return
         hosts = [part.strip() for part in raw.replace(";", ",").split(",") if part.strip()]
+
+        if self.protocol_combo.currentData() == PROTOCOL_SNMP:
+            self.status.setText(i18n.t("detect.scanning_snmp", count=len(hosts)))
+            found = discover_snmp(hosts)
+            self.devices.extend(found)
+            self._populate()
+            self.status.setText(i18n.t("detect.snmp_done", found=len(found)))
+            return
+
         self.status.setText(i18n.t("detect.scanning_network", count=len(hosts)))
         found = discover_network(hosts)
         self.devices.extend(found)
@@ -161,7 +207,7 @@ class DetectPage(QWidget):
 
         try:
             session = self._build_session(device)
-            detection = session.connect()
+            session.connect()
         except ManifestError as exc:
             self.status.setText(str(exc))
             self.connect_button.setEnabled(True)
@@ -171,27 +217,63 @@ class DetectPage(QWidget):
             self.connect_button.setEnabled(True)
             return
 
+        # The model of an Epson printer is often only readable once the
+        # channel is open (IEEE 1284 identification over USB, model-name
+        # OID over SNMP). The manifest is therefore rebound now.
+        rebound = self._rebind_manifest(session, device)
+        detection = session.detection
+
         self.sessions[device.device_key] = session
         self.main_window.current_session = session
         self.main_window.current_device_key = device.device_key
 
-        if detection.matched:
-            self.status.setText(
-                i18n.t(
-                    "detect.connected",
-                    device=detection.describe(),
-                    model=detection.manifest_id,
+        if detection is not None and detection.matched:
+            self.table.setItem(row, COL_MATCH, QTableWidgetItem(session.manifest.display_name))
+            if rebound:
+                self.status.setText(
+                    i18n.t("detect.model_from_database", model=session.manifest.display_name)
                 )
-            )
-            self.table.setItem(row, COL_MATCH, QTableWidgetItem(detection.manifest_id))
+            else:
+                self.status.setText(
+                    i18n.t(
+                        "detect.connected",
+                        device=detection.describe(),
+                        model=session.manifest.display_name,
+                    )
+                )
         else:
-            self.status.setText(i18n.t("detect.connected_unmatched", device=detection.describe()))
+            self.status.setText(i18n.t("detect.connected_unmatched", device=device.description))
             self.table.setItem(row, COL_MATCH, QTableWidgetItem(i18n.t("detect.no_match")))
 
         self.main_window.procedure_page.set_session(session)
         self.main_window.read_page.set_session(session)
         self.main_window._update_safety_banner()
         self.connect_button.setEnabled(True)
+
+    def _rebind_manifest(self, session: PrinterSession, device: DiscoveredDevice) -> bool:
+        """Replace a placeholder manifest by the one of the detected model.
+
+        The transport stays open: only the manifest and the driver are
+        replaced, because the channel is what tells us the model.
+        """
+        getter = getattr(session.transport, "model_name", None)
+        if not callable(getter):
+            return False
+        try:
+            model = str(getter()).strip()
+        except Exception:
+            return False
+        if not model:
+            return False
+
+        manifest = self._resolve_model_manifest(model)
+        if manifest is None or manifest.id == session.manifest.id:
+            return False
+
+        session.manifest = manifest
+        session.driver = get_driver(manifest)
+        session.detection = session.driver.detect(session.transport)
+        return True
 
     def _build_session(self, device: DiscoveredDevice) -> PrinterSession:
         """Pick the best manifest for a device and build a session."""
@@ -209,13 +291,18 @@ class DetectPage(QWidget):
             policy=self.main_window.policy,
         )
 
-    def _match_manifest(self, device: DiscoveredDevice):
+    def _match_manifest(self, device: DiscoveredDevice) -> PrinterManifest | None:
         """Find the manifest that best describes a discovered device.
 
         Matching order:
         1. exact USB VID/PID match against a manifest,
         2. device identity string (from PJL) scored against every manifest,
-        3. manufacturer + product string heuristics.
+        3. the model the printer reports, resolved against the hand-written
+           manifests first and against the Epson maintenance database
+           afterwards,
+        4. manufacturer + product string heuristics,
+        5. the Epson placeholder manifest, for a vendor channel whose model
+           is not known until the connection is open.
         """
         registry = self.main_window.registry
 
@@ -253,7 +340,14 @@ class DetectPage(QWidget):
             if best is not None and best_score >= 0.75:
                 return best
 
-        # 3. Manufacturer heuristics
+        # 3. The model the printer reports
+        model = self._reported_model(device)
+        if model:
+            manifest = self._resolve_model_manifest(model)
+            if manifest is not None:
+                return manifest
+
+        # 4. Manufacturer heuristics
         manufacturer = (device.manufacturer or "").strip().lower()
         product = (device.product or "").strip().lower()
         if manufacturer:
@@ -271,4 +365,45 @@ class DetectPage(QWidget):
                         return manifest
                 return candidates[0]
 
+        # 5. Placeholder for the Epson channels
+        if device.kind in EPSON_KINDS:
+            return registry.get("epson.generic")
+
         return None
+
+    def _reported_model(self, device: DiscoveredDevice) -> str:
+        """Return the model name the printer advertises, if any."""
+        for candidate in (device.identity.get("MDL"), device.identity.get("MODEL"), device.product):
+            name = (candidate or "").strip()
+            if name:
+                return name
+        return ""
+
+    def _resolve_model_manifest(self, model_name: str) -> PrinterManifest | None:
+        """Resolve a model name to the most accurate manifest available.
+
+        The hand-written manifests win, but only when they describe the
+        *same* model: a loose match on a fragment of the name would be a
+        recipe for the wrong printer, and a wrong recipe writes the wrong
+        bytes.
+
+        When the model is only known by the maintenance database, a
+        manifest is generated from its profile, so that the 1 200-odd
+        models of the database are usable straight away.
+        """
+        name = model_name.strip()
+        if not name:
+            return None
+
+        registry = self.main_window.registry
+        profile = database().resolve(name)
+        if profile is not None:
+            wanted = normalize(profile.name)
+            for manifest in registry.all():
+                if manifest.brand.lower() != "epson":
+                    continue
+                if normalize(manifest.model) == wanted:
+                    return manifest
+            return manifest_from_profile(profile)
+
+        return registry.resolve(name)

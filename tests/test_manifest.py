@@ -43,12 +43,12 @@ def test_registry_brands() -> None:
 def test_localized_falls_back_to_english() -> None:
     registry = build_registry()
     manifest = registry.require("epson.et-2750")
-    counter = manifest.counter("waste_ink_pages")
+    counter = manifest.counter("main_waste")
     assert counter is not None
     assert manifest.localized(counter.label, "de") == manifest.localized(counter.label, "en")
 
 
-def test_counter_requires_offset_for_byte_counters() -> None:
+def test_counter_requires_offset_or_cells_for_byte_counters() -> None:
     with pytest.raises(ValidationError, match="offset"):
         CounterSpec(
             id="x",

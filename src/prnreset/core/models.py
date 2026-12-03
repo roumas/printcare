@@ -142,6 +142,13 @@ class CounterSpec(StrictModel):
     write_value: int = 0
     write_mask: int | None = None
     write_command: str | None = None
+    #: Explicit list of the storage cells a multi-cell counter is made of.
+    #:
+    #: Epson waste counters span several EEPROM cells whose order is not
+    #: the numerical order of their addresses. When this list is present it
+    #: is authoritative; otherwise the counter is assumed to occupy
+    #: ``offset``..``offset + byte_width - 1``.
+    cells: tuple[int, ...] = ()
 
     # Protocol-oriented counters
     oid: str | None = None
@@ -168,8 +175,13 @@ class CounterSpec(StrictModel):
 
     @model_validator(mode="after")
     def _check_consistency(self) -> CounterSpec:
-        if self.kind in (CounterKind.EEPROM, CounterKind.FLASH) and self.offset is None:
-            raise ValueError(f"counter {self.id!r}: 'offset' is required for byte counters")
+        if self.kind in (CounterKind.EEPROM, CounterKind.FLASH):
+            if self.offset is None and not self.cells:
+                raise ValueError(
+                    f"counter {self.id!r}: 'offset' or 'cells' is required for byte counters"
+                )
+            if self.cells and self.offset is None:
+                object.__setattr__(self, "offset", min(self.cells))
         if self.kind is CounterKind.SNMP and not self.oid:
             raise ValueError(f"counter {self.id!r}: 'oid' is required for SNMP counters")
         if self.kind is CounterKind.PJL and not self.pjl_command:
@@ -193,6 +205,19 @@ class CounterSpec(StrictModel):
             ValueEncoding.INT32_LE: 4,
             ValueEncoding.ASCII: 8,
         }[self.encoding]
+
+    @property
+    def cell_addresses(self) -> tuple[int, ...]:
+        """The storage cells this counter is made of.
+
+        The explicit ``cells`` list wins when it is present; otherwise the
+        counter occupies ``offset``..``offset + byte_width - 1``.
+        """
+        if self.cells:
+            return self.cells
+        if self.offset is None:
+            return ()
+        return tuple(range(self.offset, self.offset + self.byte_width))
 
 
 class ProtocolSpec(StrictModel):

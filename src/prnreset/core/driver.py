@@ -408,11 +408,32 @@ class Driver(abc.ABC):
 
     def probe_identity(self, transport: Transport) -> dict[str, str]:
         """Send ``@PJL INFO ID`` and parse the answer."""
+        if not getattr(transport, "supports_pjl", True):
+            return {}
         try:
             payload = transport.exchange(pjl.info_id(), timeout=3.0)
         except TransportError:
             return {}
         return pjl.parse_device_id(payload)
+
+    def decode_storage_values(self, payload: bytes) -> dict[str, Any]:
+        """Decode every byte counter of the manifest out of a raw payload.
+
+        The generic implementation decodes at the counter's own offset.
+        Drivers whose storage blob does not start at address zero override
+        this method.
+        """
+        values: dict[str, Any] = {}
+        for counter in self.manifest.counters:
+            if counter.kind not in (CounterKind.EEPROM, CounterKind.FLASH):
+                continue
+            if counter.offset is None:
+                continue
+            try:
+                values[counter.id] = decode_value(payload, counter.offset, counter.encoding)
+            except ValueError as exc:
+                values[counter.id] = f"<unreadable: {exc}>"
+        return values
 
     @staticmethod
     def decode_counter_value(payload: bytes, counter: CounterSpec) -> int | str:

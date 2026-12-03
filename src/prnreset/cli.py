@@ -32,7 +32,7 @@ from rich.table import Table
 from prnreset.core import i18n
 from prnreset.core.audit import AuditLog
 from prnreset.core.backup import Backup, BackupError, default_backup_name, diff_payloads
-from prnreset.core.discovery import discover_network, discover_usb
+from prnreset.core.discovery import discover_network, discover_snmp, discover_usb, discover_usbprint
 from prnreset.core.driver import get_driver
 from prnreset.core.manifest import ManifestError, build_registry
 from prnreset.core.paths import backups_dir
@@ -85,6 +85,9 @@ def _registry():
 
 
 def cmd_models(args: argparse.Namespace) -> int:
+    if args.database:
+        return _cmd_database_models(args)
+
     registry = _registry()
     table = Table(title="Supported models")
     table.add_column("ID")
@@ -107,13 +110,41 @@ def cmd_models(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_database_models(args: argparse.Namespace) -> int:
+    """List the models of the Epson maintenance database."""
+    from prnreset.core.epson_db import database
+
+    db = database()
+    query = (args.search or "").strip()
+    profiles = db.search(query) if query else [db.get(name) for name in db.names]
+    profiles = [profile for profile in profiles if profile is not None]
+
+    if not profiles:
+        console.print(f"[yellow]no model matches {query!r}[/yellow]")
+        return 1
+
+    table = Table(title=f"Epson maintenance database — {len(profiles)} model(s)")
+    table.add_column("Model")
+    table.add_column("Counters")
+    table.add_column("Read key")
+    table.add_column("Source")
+    for profile in profiles:
+        table.add_row(
+            profile.name,
+            ", ".join(counter.id for counter in profile.counters) or "-",
+            profile.read_key.hex(),
+            profile.source,
+        )
+    console.print(table)
+    return 0
+
+
 def cmd_show(args: argparse.Namespace) -> int:
     registry = _registry()
-    matches = registry.match(args.model)
-    if not matches:
+    manifest = registry.resolve(args.model)
+    if manifest is None:
         console.print(f"[red]no model matches {args.model!r}[/red]")
         return 1
-    manifest = matches[0]
     if args.json:
         console.print_json(json.dumps(manifest.model_dump(mode="json"), ensure_ascii=False))
         return 0
@@ -153,9 +184,14 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 def cmd_detect(args: argparse.Namespace) -> int:
     devices = discover_usb()
+    if args.usbprint:
+        devices.extend(discover_usbprint())
     if args.network:
         hosts = [h.strip() for h in args.network.split(",") if h.strip()]
         devices.extend(discover_network(hosts))
+    if args.snmp:
+        hosts = [h.strip() for h in args.snmp.split(",") if h.strip()]
+        devices.extend(discover_snmp(hosts))
 
     if not devices:
         console.print("[yellow]no printer found[/yellow]")
@@ -180,9 +216,17 @@ def cmd_detect(args: argparse.Namespace) -> int:
 
 
 def _open_session(args: argparse.Namespace) -> PrinterSession | None:
-    """Open a session from ``--device`` (``kind:identifier``)."""
+    """Open a session from ``--device`` (``kind:identifier``) or ``--host``."""
     registry = _registry()
-    raw = args.device
+
+    if getattr(args, "host", None):
+        return _open_snmp_session(args, registry)
+
+    raw = getattr(args, "device", None)
+    if not raw:
+        console.print("[red]pass --device (kind:identifier) or --host (SNMP)[/red]")
+        return None
+
     kind, _, identifier = raw.partition(":")
     if not identifier:
         console.print("[red]invalid --device, expected kind:identifier[/red]")
@@ -206,11 +250,62 @@ def _open_session(args: argparse.Namespace) -> PrinterSession | None:
                 manifest = candidate
                 break
     if manifest is None and args.model:
-        matches = registry.match(args.model)
-        manifest = matches[0] if matches else None
+        manifest = registry.resolve(args.model)
     if manifest is None:
         console.print("[red]no manifest for this device; pass --model[/red]")
         return None
+
+    try:
+        transport = build_transport(device, manifest)
+        session = PrinterSession(
+            device=device,
+            manifest=manifest,
+            driver=get_driver(manifest),
+            transport=transport,
+            policy=_policy(args),
+        )
+        session.connect()
+    except (TransportError, ManifestError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        return None
+    return session
+
+
+def _open_snmp_session(args: argparse.Namespace, registry) -> PrinterSession | None:
+    """Open a session on a printer reachable over SNMP."""
+    from prnreset.core.discovery import DiscoveredDevice, probe_snmp_host
+
+    host = args.host
+    port = args.port or 161
+    community = args.community or "public"
+
+    manifest = registry.resolve(args.model) if args.model else None
+    model = ""
+    if manifest is None:
+        probed = probe_snmp_host(host, community=community, port=port)
+        if probed is None:
+            console.print(
+                f"[red]no Epson printer answered on {host}:{port}[/red]\n"
+                "Check that the printer is on the network and that SNMP is enabled."
+            )
+            return None
+        model = probed.product
+        manifest = registry.resolve(model)
+        if manifest is None:
+            console.print(
+                f"[red]the printer reports the model {model!r}, which is not in "
+                "the maintenance database[/red]"
+            )
+            return None
+
+    device = DiscoveredDevice(
+        kind="snmp",
+        identifier=f"{host}:{port}",
+        description=model or manifest.display_name,
+        manufacturer="EPSON",
+        product=model or manifest.model,
+        extra={"host": host, "port": port, "community": community},
+    )
 
     try:
         transport = build_transport(device, manifest)
@@ -442,6 +537,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
     p_models = sub.add_parser("models", help="list supported models")
+    p_models.add_argument(
+        "--database",
+        action="store_true",
+        help="list the models of the Epson maintenance database instead",
+    )
+    p_models.add_argument("--search", help="filter the database models by name")
     p_models.set_defaults(func=cmd_models)
 
     p_show = sub.add_parser("show", help="show a model manifest")
@@ -450,22 +551,37 @@ def build_parser() -> argparse.ArgumentParser:
     p_show.set_defaults(func=cmd_show)
 
     p_detect = sub.add_parser("detect", help="list printers")
-    p_detect.add_argument("--network", help="comma-separated hosts or CIDR ranges")
+    p_detect.add_argument("--network", help="comma-separated hosts or CIDR ranges (TCP)")
+    p_detect.add_argument("--snmp", help="comma-separated hosts or CIDR ranges (SNMP)")
+    p_detect.add_argument(
+        "--usbprint",
+        action="store_true",
+        help="list the Windows USB printer interfaces",
+    )
     p_detect.set_defaults(func=cmd_detect)
 
     p_read = sub.add_parser("read", help="read counters")
-    p_read.add_argument("--device", required=True, help="kind:identifier, e.g. usb:04b8:0106")
-    p_read.add_argument("--model", help="manifest id when auto-detection fails")
+    p_read.add_argument("--device", help="kind:identifier, e.g. usb:04b8:0106")
+    p_read.add_argument("--host", help="printer address reachable over SNMP")
+    p_read.add_argument("--port", type=int, help="SNMP port (default 161)")
+    p_read.add_argument("--community", help="SNMP community string (default public)")
+    p_read.add_argument("--model", help="model id when auto-detection fails")
     p_read.set_defaults(func=cmd_read)
 
     p_backup = sub.add_parser("backup", help="capture a backup")
-    p_backup.add_argument("--device", required=True)
+    p_backup.add_argument("--device")
+    p_backup.add_argument("--host")
+    p_backup.add_argument("--port", type=int)
+    p_backup.add_argument("--community")
     p_backup.add_argument("--model")
     p_backup.set_defaults(func=cmd_backup)
 
     p_reset = sub.add_parser("reset", help="reset counters")
     p_reset.add_argument("counter", nargs="+", help="counter id(s)")
-    p_reset.add_argument("--device", required=True)
+    p_reset.add_argument("--device")
+    p_reset.add_argument("--host")
+    p_reset.add_argument("--port", type=int)
+    p_reset.add_argument("--community")
     p_reset.add_argument("--model")
     p_reset.add_argument(
         "--live",

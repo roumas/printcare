@@ -147,6 +147,32 @@ def test_search_finds_models_by_fragment(db: EpsonModelDatabase) -> None:
     assert "L3151" in names
 
 
+def test_the_index_does_not_lose_the_models_that_share_a_normalised_name(
+    db: EpsonModelDatabase,
+) -> None:
+    """``BX305FW`` and ``BX305FW+`` are two different printers."""
+    assert db.get("BX305FW") is not None
+    assert db.get("BX305FW+") is not None
+
+    results = {profile.name for profile in db.search("BX305")}
+    assert "BX305FW" in results
+    assert "BX305FW+" in results
+
+
+def test_resolve_prefers_the_model_whose_spelling_matches(db: EpsonModelDatabase) -> None:
+    profile = db.resolve("BX305FW+")
+    assert profile is not None
+    assert profile.name == "BX305FW+"
+
+
+def test_every_model_of_the_database_is_reachable(db: EpsonModelDatabase) -> None:
+    """No model may be shadowed by another one in the index."""
+    for name in db.names:
+        profile = db.resolve(name)
+        assert profile is not None, name
+        assert profile.name == name, name
+
+
 def test_normalize_model_name_strips_noise_words() -> None:
     assert normalize_model_name("EPSON L3150 Series") == "l3150"
     assert normalize_model_name("ET-2750") == "et2750"

@@ -83,6 +83,100 @@ def test_models_page_populates(window) -> None:
     assert window.models_page.table.rowCount() == len(window.registry.manifests)
 
 
+def test_models_page_can_list_the_maintenance_database(window) -> None:
+    page = window.models_page
+    page.database_checkbox.setChecked(True)
+
+    assert page.table.rowCount() > len(window.registry.manifests)
+
+    ids = [page.table.item(row, 5).text() for row in range(page.table.rowCount())]
+    assert len(ids) == len(set(ids)), "a model is listed twice"
+
+
+def test_models_page_filters_the_database_rows(window) -> None:
+    page = window.models_page
+    page.database_checkbox.setChecked(True)
+    page.filter_input.setText("L3151")
+    page._apply_filter("L3151")
+
+    visible = [
+        page.table.item(row, 1).text()
+        for row in range(page.table.rowCount())
+        if not page.table.isRowHidden(row)
+    ]
+    assert visible
+    assert all("L3151" in name for name in visible)
+
+
+def test_the_registry_resolves_a_generated_manifest_id(window) -> None:
+    manifest = window.registry.resolve_id("epson.l3150")
+    assert manifest is not None
+    assert manifest.model == "L3150"
+    assert manifest.counters
+
+
+def test_the_registry_does_not_resolve_an_unknown_manifest_id(window) -> None:
+    assert window.registry.resolve_id("epson.does-not-exist") is None
+
+
+def test_detect_page_resolves_the_model_from_the_database(window) -> None:
+    from prnreset.core.discovery import DiscoveredDevice
+
+    device = DiscoveredDevice(
+        kind="snmp",
+        identifier="192.0.2.10:161",
+        description="EPSON L3150 Series",
+        manufacturer="EPSON",
+        product="EPSON L3150 Series",
+    )
+
+    manifest = window.detect_page._match_manifest(device)
+
+    assert manifest is not None
+    # Not the ET-2750 manifest: the L3150 has its own read key.
+    assert manifest.model == "L3150"
+    assert manifest.id == "epson.l3150"
+
+
+def test_detect_page_falls_back_to_the_placeholder_for_a_usbprint_device(window) -> None:
+    from prnreset.core.discovery import DiscoveredDevice
+
+    device = DiscoveredDevice(
+        kind="usbprint",
+        identifier=r"\\?\USB#ROOT#nonexistent",
+        description=r"\\?\USB#ROOT#nonexistent",
+    )
+
+    manifest = window.detect_page._match_manifest(device)
+
+    assert manifest is not None
+    assert manifest.id == "epson.generic"
+
+
+def test_detect_page_rebinds_the_manifest_once_the_model_is_known(window) -> None:
+    from fakes import FakeEpsonPrinter
+    from prnreset.core.discovery import DiscoveredDevice
+    from prnreset.core.driver import get_driver
+    from prnreset.core.session import PrinterSession
+
+    printer = FakeEpsonPrinter(model="L3150")
+    placeholder = window.registry.require("epson.generic")
+    session = PrinterSession(
+        device=DiscoveredDevice(kind="usbprint", identifier="fake", description="fake"),
+        manifest=placeholder,
+        driver=get_driver(placeholder),
+        transport=printer,
+        policy=window.policy,
+    )
+
+    changed = window.detect_page._rebind_manifest(session, session.device)
+
+    assert changed is True
+    assert session.manifest.id == "epson.l3150"
+    assert session.detection is not None
+    assert session.detection.matched
+
+
 def test_safety_banner_reflects_the_policy(window) -> None:
     assert window.policy.dry_run is True
     window.safety_banner.refresh()

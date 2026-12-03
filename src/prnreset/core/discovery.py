@@ -21,7 +21,15 @@ from typing import Any
 from prnreset.core import pjl
 from prnreset.core.transport import TransportError
 
-__all__ = ["DiscoveredDevice", "discover_network", "discover_usb", "probe_host"]
+__all__ = [
+    "DiscoveredDevice",
+    "discover_network",
+    "discover_snmp",
+    "discover_usb",
+    "discover_usbprint",
+    "probe_host",
+    "probe_snmp_host",
+]
 
 
 @dataclass
@@ -79,6 +87,90 @@ def discover_usb() -> list[DiscoveredDevice]:
     return devices
 
 
+def discover_usbprint() -> list[DiscoveredDevice]:
+    """List the Windows USB printer interfaces.
+
+    These are the interfaces the Epson ``EPSON-CTRL`` protocol runs on.
+    Enumerating them requires no driver replacement.
+    """
+    from prnreset.core.usbprint import list_usbprint_devices
+
+    try:
+        raw = list_usbprint_devices()
+    except TransportError:
+        return []
+
+    return [
+        DiscoveredDevice(
+            kind="usbprint",
+            identifier=device.path,
+            description=device.description or device.path,
+            extra={"path": device.path},
+        )
+        for device in raw
+    ]
+
+
+def probe_snmp_host(
+    host: str,
+    community: str = "public",
+    port: int = 161,
+    timeout: float = 1.5,
+) -> DiscoveredDevice | None:
+    """Probe one host with the Epson model-name OID.
+
+    A printer that answers this OID is an Epson that exposes the
+    ``EPSON-CTRL`` channel over SNMP.
+    """
+    from prnreset.core.epson_snmp import EpsonCtrlSnmpTransport
+    from prnreset.core.snmp import SnmpError
+
+    transport = EpsonCtrlSnmpTransport(host, community=community, port=port, timeout=timeout)
+    try:
+        model = transport.model_name()
+    except (SnmpError, TransportError):
+        return None
+    if not model:
+        return None
+
+    return DiscoveredDevice(
+        kind="snmp",
+        identifier=f"{host}:{port}",
+        description=model,
+        manufacturer="EPSON",
+        product=model,
+        extra={"host": host, "port": port, "community": community},
+    )
+
+
+def discover_snmp(
+    hosts: list[str],
+    *,
+    community: str = "public",
+    port: int = 161,
+    timeout: float = 1.5,
+    max_workers: int = 32,
+) -> list[DiscoveredDevice]:
+    """Probe an explicit list of hosts over SNMP.
+
+    Only the addresses the user supplied are contacted.
+    """
+    targets = _expand_hosts(hosts)
+    if not targets:
+        return []
+
+    found: list[DiscoveredDevice] = []
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        results = pool.map(
+            lambda h: probe_snmp_host(h, community=community, port=port, timeout=timeout),
+            targets,
+        )
+        for result in results:
+            if result is not None:
+                found.append(result)
+    return found
+
+
 def probe_host(host: str, port: int = 9100, timeout: float = 1.5) -> DiscoveredDevice | None:
     """Probe one host with a PJL identity request over TCP."""
     try:
@@ -115,17 +207,8 @@ def probe_host(host: str, port: int = 9100, timeout: float = 1.5) -> DiscoveredD
     )
 
 
-def discover_network(
-    hosts: list[str],
-    *,
-    port: int = 9100,
-    timeout: float = 1.5,
-    max_workers: int = 32,
-) -> list[DiscoveredDevice]:
-    """Probe an explicit list of hosts or CIDR ranges.
-
-    Only the addresses the user supplied are contacted.
-    """
+def _expand_hosts(hosts: list[str]) -> list[str]:
+    """Turn a list of hosts or CIDR ranges into a list of addresses."""
     targets: list[str] = []
     for entry in hosts:
         entry = entry.strip()
@@ -139,7 +222,21 @@ def discover_network(
                 targets.append(entry)
         except ValueError:
             continue
+    return targets
 
+
+def discover_network(
+    hosts: list[str],
+    *,
+    port: int = 9100,
+    timeout: float = 1.5,
+    max_workers: int = 32,
+) -> list[DiscoveredDevice]:
+    """Probe an explicit list of hosts or CIDR ranges.
+
+    Only the addresses the user supplied are contacted.
+    """
+    targets = _expand_hosts(hosts)
     if not targets:
         return []
 

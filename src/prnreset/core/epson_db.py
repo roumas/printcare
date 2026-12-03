@@ -135,9 +135,14 @@ class EpsonModelDatabase:
 
     def __init__(self, profiles: dict[str, EpsonModelProfile]) -> None:
         self._profiles = profiles
-        self._normalized: dict[str, str] = {}
+        #: Normalised name -> the model names that share it.
+        #:
+        #: Several models can share a normalised name (``BX305FW`` and
+        #: ``BX305FW+`` both normalise to ``bx305fw``), so every key keeps
+        #: the whole list: the index must not lose a model.
+        self._normalized: dict[str, list[str]] = {}
         for name in profiles:
-            self._normalized.setdefault(normalize_model_name(name), name)
+            self._normalized.setdefault(normalize_model_name(name), []).append(name)
 
     # ------------------------------------------------------------- accessors
 
@@ -175,20 +180,27 @@ class EpsonModelDatabase:
             return None
 
         exact = self._normalized.get(needle)
-        if exact is not None:
-            return self._profiles[exact]
+        if exact:
+            # Several models may share a normalised name: the one whose
+            # spelling matches the query wins.
+            lowered = query.lower()
+            for name in exact:
+                if name.lower() == lowered:
+                    return self._profiles[name]
+            return self._profiles[exact[0]]
 
         # Prefix match: the shortest candidate wins, so "L3150" does not get
         # swallowed by "L31501" when both exist.
         candidates = [
-            (len(candidate), candidate)
-            for candidate, name in self._normalized.items()
+            (len(candidate), len(name), name)
+            for candidate, names in self._normalized.items()
+            for name in names
             if candidate.startswith(needle) or needle.startswith(candidate)
         ]
         if not candidates:
             return None
         candidates.sort()
-        return self._profiles[candidates[0][1]]
+        return self._profiles[candidates[0][2]]
 
     def search(self, query: str) -> list[EpsonModelProfile]:
         """Return every profile whose name contains ``query``."""
@@ -197,8 +209,9 @@ class EpsonModelDatabase:
             return []
         return [
             self._profiles[name]
-            for candidate, name in self._normalized.items()
+            for candidate, names in self._normalized.items()
             if needle in candidate
+            for name in names
         ]
 
 

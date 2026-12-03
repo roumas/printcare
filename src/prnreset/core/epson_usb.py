@@ -52,6 +52,9 @@ _ANSWER_TERMINATOR = b";"
 class EpsonCtrlUsbTransport(Transport):
     """The ``EPSON-CTRL`` channel, over USB."""
 
+    #: The channel carries the Epson vendor protocol, not PJL.
+    supports_pjl = False
+
     def __init__(
         self,
         path: str | None = None,

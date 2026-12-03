@@ -6,12 +6,21 @@
 A catalogue of every printer model the project knows about, with its
 verification status, its counters and the way its manufacturer expects it to
 be controlled.
+
+Two sources are listed side by side:
+
+* the **hand-written manifests**, which describe a model thoroughly —
+  physical procedure, labels, warnings;
+* the **Epson maintenance database**, which covers more than 1 200 models
+  in a machine-readable way only. The models it adds are generated on
+  demand, and are flagged as such.
 """
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -25,6 +34,10 @@ from PySide6.QtWidgets import (
 )
 
 from prnreset.core import i18n
+from prnreset.core.epson_db import EpsonModelProfile, database
+from prnreset.core.epson_manifest import model_slug
+from prnreset.core.manifest import normalize
+from prnreset.core.models import PrinterManifest
 
 __all__ = ["ModelsPage"]
 
@@ -32,7 +45,11 @@ COL_BRAND = 0
 COL_MODEL = 1
 COL_COUNTERS = 2
 COL_STATUS = 3
-COL_ID = 4
+COL_SOURCE = 4
+COL_ID = 5
+
+SOURCE_MANIFEST = "manifest"
+SOURCE_DATABASE = "database"
 
 
 class ModelsPage(QWidget):
@@ -41,6 +58,8 @@ class ModelsPage(QWidget):
     def __init__(self, main_window) -> None:
         super().__init__()
         self.main_window = main_window
+        #: One entry per table row: the source and the object it describes.
+        self._entries: list[tuple[str, object]] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 18, 18, 18)
@@ -56,18 +75,24 @@ class ModelsPage(QWidget):
         self.filter_input.textChanged.connect(self._apply_filter)
         toolbar.addWidget(self.filter_input, 1)
 
+        self.database_checkbox = QCheckBox(i18n.t("models.include_database"))
+        self.database_checkbox.setToolTip(i18n.t("models.include_database_hint"))
+        self.database_checkbox.stateChanged.connect(self._on_database_toggled)
+        toolbar.addWidget(self.database_checkbox)
+
         procedure_button = QPushButton(i18n.t("models.show_procedure"))
         procedure_button.clicked.connect(self._show_procedure)
         toolbar.addWidget(procedure_button)
         layout.addLayout(toolbar)
 
-        self.table = QTableWidget(0, 5)
+        self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
             [
                 i18n.t("models.column.brand"),
                 i18n.t("models.column.model"),
                 i18n.t("models.column.counters"),
                 i18n.t("models.column.status"),
+                i18n.t("models.column.source"),
                 i18n.t("models.column.id"),
             ]
         )
@@ -76,7 +101,7 @@ class ModelsPage(QWidget):
         self.table.verticalHeader().setVisible(False)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(COL_MODEL, QHeaderView.Stretch)
-        for column in (COL_BRAND, COL_COUNTERS, COL_STATUS, COL_ID):
+        for column in (COL_BRAND, COL_COUNTERS, COL_STATUS, COL_SOURCE, COL_ID):
             header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
         layout.addWidget(self.table, 1)
 
@@ -88,23 +113,76 @@ class ModelsPage(QWidget):
 
         self.table.itemSelectionChanged.connect(self._show_details)
 
+    # ------------------------------------------------------------- populate
+
     def refresh(self) -> None:
+        """Rebuild the catalogue."""
+        self._populate()
+
+    def _on_database_toggled(self) -> None:
+        self._populate()
+
+    def _populate(self) -> None:
         registry = self.main_window.registry
         self.table.setRowCount(0)
+        self._entries = []
+
         for manifest in registry.all():
+            self._add_manifest_row(manifest)
+
+        if self.database_checkbox.isChecked():
+            self._add_database_rows()
+
+        self._apply_filter(self.filter_input.text())
+
+    def _add_manifest_row(self, manifest: PrinterManifest) -> None:
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+        self.table.setItem(row, COL_BRAND, QTableWidgetItem(manifest.brand))
+        self.table.setItem(row, COL_MODEL, QTableWidgetItem(manifest.display_name))
+        self.table.setItem(row, COL_COUNTERS, QTableWidgetItem(str(len(manifest.counters))))
+        status = (
+            i18n.t("models.status.verified")
+            if manifest.verified
+            else i18n.t("models.status.unverified")
+        )
+        self.table.setItem(row, COL_STATUS, QTableWidgetItem(status))
+        self.table.setItem(row, COL_SOURCE, QTableWidgetItem(i18n.t("models.source.manifest")))
+        self.table.setItem(row, COL_ID, QTableWidgetItem(manifest.id))
+        self._entries.append((SOURCE_MANIFEST, manifest))
+
+    def _add_database_rows(self) -> None:
+        """Add the models of the Epson maintenance database.
+
+        The models that already have a hand-written manifest are skipped:
+        the manifest is the better description.
+        """
+        registry = self.main_window.registry
+        db = database()
+
+        described = {
+            normalize(manifest.model)
+            for manifest in registry.all()
+            if manifest.brand.lower() == "epson"
+        }
+
+        for name in db.names:
+            if normalize(name) in described:
+                continue
+            profile = db.get(name)
+            if profile is None:
+                continue
             row = self.table.rowCount()
             self.table.insertRow(row)
-            self.table.setItem(row, COL_BRAND, QTableWidgetItem(manifest.brand))
-            self.table.setItem(row, COL_MODEL, QTableWidgetItem(manifest.display_name))
-            self.table.setItem(row, COL_COUNTERS, QTableWidgetItem(str(len(manifest.counters))))
-            status = (
-                i18n.t("models.status.verified")
-                if manifest.verified
-                else i18n.t("models.status.unverified")
-            )
-            self.table.setItem(row, COL_STATUS, QTableWidgetItem(status))
-            self.table.setItem(row, COL_ID, QTableWidgetItem(manifest.id))
-        self._apply_filter(self.filter_input.text())
+            self.table.setItem(row, COL_BRAND, QTableWidgetItem("epson"))
+            self.table.setItem(row, COL_MODEL, QTableWidgetItem(name))
+            self.table.setItem(row, COL_COUNTERS, QTableWidgetItem(str(len(profile.counters))))
+            self.table.setItem(row, COL_STATUS, QTableWidgetItem(i18n.t("models.status.database")))
+            self.table.setItem(row, COL_SOURCE, QTableWidgetItem(i18n.t("models.source.database")))
+            self.table.setItem(row, COL_ID, QTableWidgetItem(f"epson.{model_slug(name)}"))
+            self._entries.append((SOURCE_DATABASE, profile))
+
+    # --------------------------------------------------------------- filter
 
     def _apply_filter(self, text: str) -> None:
         needle = text.strip().lower()
@@ -118,21 +196,26 @@ class ModelsPage(QWidget):
                 visible = any(needle in cell for cell in cells)
             self.table.setRowHidden(row, not visible)
 
-    def _current_manifest_id(self) -> str:
+    # -------------------------------------------------------------- details
+
+    def _current_entry(self) -> tuple[str, object] | None:
         row = self.table.currentRow()
-        if row < 0:
-            return ""
-        item = self.table.item(row, COL_ID)
-        return item.text() if item else ""
+        if row < 0 or row >= len(self._entries):
+            return None
+        return self._entries[row]
 
     def _show_details(self) -> None:
-        manifest_id = self._current_manifest_id()
-        if not manifest_id:
+        entry = self._current_entry()
+        if entry is None:
             self.details.setPlainText("")
             return
-        manifest = self.main_window.registry.get(manifest_id)
-        if manifest is None:
-            return
+        source, payload = entry
+        if source == SOURCE_MANIFEST:
+            self._show_manifest_details(payload)  # type: ignore[arg-type]
+        else:
+            self._show_database_details(payload)  # type: ignore[arg-type]
+
+    def _show_manifest_details(self, manifest: PrinterManifest) -> None:
         lang = i18n.current_language()
         lines = [
             f"{manifest.display_name}  ({manifest.id})",
@@ -154,8 +237,37 @@ class ModelsPage(QWidget):
                 lines.append(f"  - {step.get(lang) or step.get('en', '')}")
         self.details.setPlainText("\n".join(lines))
 
+    def _show_database_details(self, profile: EpsonModelProfile) -> None:
+        lines = [
+            f"Epson {profile.name}",
+            "",
+            i18n.t("models.details.source"),
+            f"  - {i18n.t('models.source.database')}",
+            f"  - {i18n.t('models.details.read_key')}: {profile.read_key.hex()}",
+            "",
+            i18n.t("models.details.counters"),
+        ]
+        for counter in profile.counters:
+            cells = ", ".join(str(address) for address in counter.addresses)
+            divider = counter.divider if counter.divider is not None else "-"
+            lines.append(f"  - {counter.id}: {i18n.t('models.details.cells')} {cells}")
+            lines.append(f"    {i18n.t('models.details.divider')}: {divider}")
+        if profile.reset:
+            cells = ", ".join(
+                f"{address}={value}" for address, value in sorted(profile.reset.items())
+            )
+            lines.append("")
+            lines.append(i18n.t("models.details.reset_cells"))
+            lines.append(f"  - {cells}")
+        self.details.setPlainText("\n".join(lines))
+
+    # -------------------------------------------------------------- actions
+
     def _show_procedure(self) -> None:
-        manifest_id = self._current_manifest_id()
-        if not manifest_id:
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._entries):
             return
-        self.main_window.select_manifest(manifest_id)
+        manifest_id = self.table.item(row, COL_ID)
+        if manifest_id is None:
+            return
+        self.main_window.select_manifest(manifest_id.text())
