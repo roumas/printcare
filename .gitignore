@@ -30,3 +30,6 @@ desktop.ini
 
 *.spec.bak
 build-*/
+
+# PyInstaller writes this next to the spec it runs
+*.spec

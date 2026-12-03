@@ -201,6 +201,26 @@ prnreset doctor   # diagnose USB backend, drivers, permissions
 Without activating the environment, `run-gui.bat` does the same thing from a
 double-click, using the `.venv` in the repository.
 
+### Standalone executable
+
+To hand the application to someone who has no Python, build it:
+
+```powershell
+.\scripts\build.ps1
+```
+
+The result is `dist\prn-reset-hub.exe`, a single file that bundles the
+interpreter, Qt, the model databases, the manifests, the translations and the
+stylesheet. Building takes a few minutes; the extract-on-start cost of a
+one-file build is a few seconds.
+
+Pass `-OneDir` to get a folder instead (`dist\prn-reset-hub\`): it starts
+faster and is easier to inspect, at the price of several files to copy.
+`-SkipTests` skips the test suite when iterating on the packaging only.
+
+The executable is not signed, so Windows SmartScreen may warn on first launch
+("More info" then "Run anyway"); that is expected for a self-built binary.
+
 ### Windows USB driver
 
 Raw USB access to a printer interface requires **WinUSB** (or libusbK) instead
