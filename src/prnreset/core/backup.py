@@ -47,6 +47,13 @@ class BackupHeader:
     tool_version: str
     kind: str = "eeprom"
     notes: str = ""
+    #: Firmware revision reported by the printer when the backup was taken.
+    #: Empty when the printer did not report one.
+    firmware_version: str = ""
+    #: Why the backup was taken: ``backup``, ``pre-restore``, ``pre-firmware``.
+    event: str = "backup"
+    #: Free-form label shown in the backup list.
+    label: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -62,6 +69,9 @@ class BackupHeader:
             "tool_version": self.tool_version,
             "kind": self.kind,
             "notes": self.notes,
+            "firmware_version": self.firmware_version,
+            "event": self.event,
+            "label": self.label,
             "extra": self.extra,
         }
 
@@ -79,6 +89,9 @@ class BackupHeader:
             tool_version=str(data.get("tool_version", "")),
             kind=str(data.get("kind", "eeprom")),
             notes=str(data.get("notes", "")),
+            firmware_version=str(data.get("firmware_version", "")),
+            event=str(data.get("event", "backup")),
+            label=str(data.get("label", "")),
             extra=data.get("extra", {}) or {},
         )
 
@@ -218,6 +231,9 @@ def create_backup(
     tool_version: str,
     kind: str = "eeprom",
     notes: str = "",
+    firmware_version: str = "",
+    event: str = "backup",
+    label: str = "",
     extra: dict[str, Any] | None = None,
 ) -> Backup:
     """Build a :class:`Backup` from a raw payload."""
@@ -234,14 +250,25 @@ def create_backup(
         tool_version=tool_version,
         kind=kind,
         notes=notes,
+        firmware_version=firmware_version,
+        event=event,
+        label=label,
         extra=extra or {},
     )
     return Backup(header=header, payload=payload)
 
 
-def default_backup_name(manifest_id: str, device_key: str) -> str:
-    """Build a filesystem-safe backup filename."""
+def default_backup_name(manifest_id: str, device_key: str, event: str = "") -> str:
+    """Build a filesystem-safe backup filename.
+
+    The timestamp makes every backup a dated file, which is what the
+    maintenance journal and the restore dialog refer to. ``event`` adds a
+    short prefix (``pre-restore``, ``pre-firmware``) so the reason is visible
+    in the file name itself.
+    """
     stamp = time.strftime("%Y%m%d-%H%M%S")
     safe_id = "".join(c if c.isalnum() or c in "-_." else "_" for c in manifest_id)
     safe_device = "".join(c if c.isalnum() or c in "-_." else "_" for c in device_key)[-24:]
-    return f"{safe_id}_{safe_device}_{stamp}.prnbak"
+    safe_event = "".join(c if c.isalnum() or c in "-_." else "_" for c in event)
+    prefix = f"{safe_event}_" if safe_event else ""
+    return f"{prefix}{safe_id}_{safe_device}_{stamp}.prnbak"

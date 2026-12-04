@@ -31,6 +31,7 @@ from prnreset.core.models import (
     WriteStrategy,
 )
 from prnreset.core.plan import CellChange, CounterProposal, MaintenancePlan
+from prnreset.core.restore import RestoreResult
 from prnreset.core.safety import SafetyPolicy, WriteRequest
 from prnreset.core.transport import Transport, TransportError
 
@@ -108,6 +109,11 @@ class Driver(abc.ABC):
     #: Whether this driver is able to read counters at all.
     supports_read: bool = True
     supports_write: bool = False
+    #: Whether the driver can write a saved maintenance-memory image back.
+    supports_restore: bool = False
+    #: Whether the driver implements a firmware flashing protocol at all.
+    #: No current model does: a vendor image is flashed with the vendor tool.
+    supports_firmware_flash: bool = False
 
     def __init__(self, manifest: PrinterManifest) -> None:
         self.manifest = manifest
@@ -396,8 +402,15 @@ class Driver(abc.ABC):
         transport: Transport,
         *,
         tool_version: str,
+        firmware_version: str = "",
+        event: str = "backup",
+        label: str = "",
     ) -> Backup:
-        """Take a backup of the printer's maintenance storage."""
+        """Take a backup of the printer's maintenance storage.
+
+        The header records the firmware revision and the reason for the
+        backup, so a dated file says *when* and *why* it was taken.
+        """
         from prnreset.core.backup import create_backup
 
         payload = self.read_storage(transport)
@@ -409,6 +422,10 @@ class Driver(abc.ABC):
             device_description=transport.info.description,
             tool_version=tool_version,
             kind=self.manifest.protocol.read_strategy.value,
+            firmware_version=firmware_version,
+            event=event,
+            label=label,
+            extra={"base": self.storage_base(), "driver": self.brand},
         )
 
     def read_storage(self, transport: Transport) -> bytes:
@@ -420,6 +437,31 @@ class Driver(abc.ABC):
     def storage_base(self) -> int:
         """The memory address of the first byte of :meth:`read_storage`."""
         return 0
+
+    def restore(self, transport: Transport, backup: Backup) -> RestoreResult:
+        """Write a saved maintenance-memory image back into the printer.
+
+        The default refuses: only a driver that knows which cells are safe to
+        write may implement this. The session adds the safety checks and the
+        mandatory pre-restore backup.
+        """
+        return RestoreResult(
+            failed=("this driver cannot restore the maintenance memory",),
+            message="restore is not implemented for this driver",
+        )
+
+    def flash_firmware(self, transport: Transport, image: bytes) -> RestoreResult:
+        """Send a firmware image to the printer.
+
+        No driver implements this today. A firmware image is model-specific
+        and signed by the vendor; sending it over an undocumented channel can
+        brick the machine. The tool guides the operator to the official
+        utility instead of pretending to flash.
+        """
+        return RestoreResult(
+            failed=("no firmware flashing protocol is implemented for this model",),
+            message="firmware flashing is not supported by this driver",
+        )
 
     # ---------------------------------------------------------------- plan
 
@@ -501,10 +543,6 @@ class Driver(abc.ABC):
                 )
             )
         return tuple(proposals)
-
-    def restore(self, transport: Transport, backup: Backup) -> bool:
-        """Write a previously captured payload back. Overridden by drivers."""
-        raise TransportError(f"driver for {self.brand!r} cannot restore a backup yet")
 
     # -------------------------------------------------------------- helpers
 

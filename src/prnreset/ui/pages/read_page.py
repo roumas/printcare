@@ -80,6 +80,12 @@ class ReadPage(QWidget):
         toolbar.addStretch(1)
         layout.addLayout(toolbar)
 
+        self.cartridge_check = QCheckBox(i18n.t("read.cartridge_toggle"))
+        self.cartridge_check.setToolTip(i18n.t("read.cartridge_toggle_tip"))
+        self.cartridge_check.setChecked(self._cartridges_ignored())
+        self.cartridge_check.toggled.connect(self._on_cartridge_toggled)
+        layout.addWidget(self.cartridge_check)
+
         self.empty_panel = self._build_empty_panel()
         layout.addWidget(self.empty_panel)
 
@@ -349,6 +355,19 @@ class ReadPage(QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
 
+    def _cartridges_ignored(self) -> bool:
+        preferences = getattr(self.main_window, "preferences", None)
+        return bool(getattr(preferences, "ignore_cartridge_detection", False))
+
+    def _on_cartridge_toggled(self, checked: bool) -> None:
+        """Persist the choice and stop showing ink levels at once."""
+        self.main_window.set_ignore_cartridges(checked)
+        if checked:
+            self._clear_ink()
+            self._set_ink_visible(False)
+        else:
+            self._populate_ink()
+
     def _set_ink_visible(self, visible: bool) -> None:
         self.ink_title.setVisible(visible)
         self.ink_hint.setVisible(visible)
@@ -357,6 +376,11 @@ class ReadPage(QWidget):
     def _populate_ink(self) -> None:
         """One card per cartridge, when the printer reports its inks."""
         self._clear_ink()
+        if self._cartridges_ignored():
+            # The operator chose to use third-party cartridges: the levels
+            # the firmware reports are meaningless, so they are not shown.
+            self._set_ink_visible(False)
+            return
         inks = self._aux("ink_levels") or []
         self._set_ink_visible(bool(inks))
         if not inks:
@@ -434,17 +458,10 @@ class ReadPage(QWidget):
             self._show_status(i18n.t("read.no_session"))
             return
         try:
-            backup = self.session.take_backup()
-        except TransportError as exc:
+            _backup, path = self.session.take_backup_file(event="backup")
+        except Exception as exc:
             self._show_status(str(exc))
             return
-        from prnreset.core.backup import default_backup_name
-        from prnreset.core.paths import backups_dir
-
-        path = backups_dir() / default_backup_name(
-            self.session.manifest.id, self.session.device.device_key
-        )
-        backup.write(path)
         self._show_status(i18n.t("read.backup_saved", path=str(path)))
 
     def request_reset(self, counter_id: str) -> None:

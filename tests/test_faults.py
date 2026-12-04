@@ -71,3 +71,40 @@ def test_read_faults_uses_the_driver_status_reader() -> None:
     assert report.has_faults
     assert report.status_fields["status"] == "idle"
     assert report.status_fields["error"] == "0x02"
+
+
+def test_ignore_cartridges_hides_only_supply_faults() -> None:
+    status = EpsonStatus(
+        status_code=0x04,
+        inks=(InkLevel(colour=0x03, ink_color=0x01, percent=2, name="cyan"),),
+        warning_codes=(0x10,),
+    )
+
+    class Driver:
+        def read_status(self, transport):
+            return status
+
+    class Transport:
+        supports_pjl = False
+
+    report = read_faults(
+        Driver(),
+        Transport(),
+        brand="epson",
+        device="XP-700",
+        model="XP-700",
+        ignore_cartridges=True,
+    )
+
+    assert not any(fault.key in {"epson.ink.low", "epson.warn.ink_low"} for fault in report.faults)
+    # The status itself is still reported, so the machine is not silent.
+    assert report.status_fields["status"] == "idle"
+
+
+def test_ignore_cartridges_drops_a_generic_consumable_message() -> None:
+    faults = explain_pjl_text(
+        "40022",
+        "Replace toner cartridge",
+        ignore_cartridges=True,
+    )
+    assert faults == []

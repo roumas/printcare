@@ -61,6 +61,7 @@ from prnreset.core.epson_status import EpsonStatus, InkLevel, parse_st2, parse_v
 from prnreset.core.epson_usage import UsageReading
 from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
 from prnreset.core.plan import CellChange, MaintenancePlan
+from prnreset.core.restore import RestoreResult
 from prnreset.core.transport import ProtocolError, Transport, TransportError
 
 __all__ = ["EPSON_VID", "SERVICE_MODE_PIDS", "EpsonDriver"]
@@ -92,6 +93,7 @@ class EpsonDriver(Driver):
     usb_vids = (EPSON_VID,)
     supports_read = True
     supports_write = True
+    supports_restore = True
 
     def __init__(self, manifest: PrinterManifest) -> None:
         super().__init__(manifest)
@@ -481,20 +483,81 @@ class EpsonDriver(Driver):
         self._cells = None
         return True, ""
 
-    def restore(self, transport: Transport, backup) -> bool:
-        """Write a captured payload back into the printer's EEPROM."""
+    def restore(self, transport: Transport, backup) -> RestoreResult:
+        """Write a dated maintenance-memory image back into the tracked cells.
+
+        Only the cells the model profile tracks are written: reset map,
+        completion flags, counters and usage counters. The rest of the
+        window is left alone, because writing a cell nobody documented is
+        how a printer becomes a brick.
+
+        Every write is acknowledged and then read back. A cell the printer
+        refuses, or a value that does not stick, is reported; the function
+        never claims success from ``:OK;`` alone.
+        """
         profile = self._require_profile(transport)
         payload = backup.payload
-        low = self._window[0] if self._window[0] else 0
-        for address in profile.tracked_addresses:
-            index = address - low
+        if not payload:
+            return RestoreResult(failed=("the backup is empty",))
+
+        if self._window == (0, 0):
+            self.read_storage(transport)
+        base = int(backup.header.extra.get("base", self._window[0]) or self._window[0])
+
+        # Read the current state once, so an already-matching cell is not
+        # rewritten. A restore is not a reset: the goal is to make the
+        # printer match the backup, not to touch every byte.
+        self._cells = None
+        current = self.read_cells(transport, profile)
+
+        targets: list[tuple[int, int, int]] = []
+        failed: list[str] = []
+        for address in sorted(profile.tracked_addresses):
+            index = address - base
             if not 0 <= index < len(payload):
+                failed.append(f"{address}: not covered by the backup")
                 continue
-            value = payload[index]
+            expected = payload[index] & 0xFF
+            before = current.get(address)
+            if before == expected:
+                continue
+            targets.append((address, before if before is not None else -1, expected))
+
+        written: list[int] = []
+        for address, _before, expected in targets:
             frame = build_frame(
                 CMD_EEPROM,
-                write_payload(profile.read_key, profile.write_key, address, value),
+                write_payload(profile.read_key, profile.write_key, address, expected),
             )
-            transport.exchange(frame, timeout=CELL_TIMEOUT)
+            answer = transport.exchange(frame, timeout=CELL_TIMEOUT)
+            if not write_acknowledged(answer):
+                failed.append(f"{address}: the printer refused the write")
+                continue
+            written.append(address)
+
+        # ":OK;" is not proof: read every written cell back.
         self._cells = None
-        return True
+        for address in written:
+            expected = payload[address - base] & 0xFF
+            try:
+                actual = self.read_cell(transport, profile, address)
+            except TransportError as exc:
+                failed.append(f"{address}: read-back failed ({exc})")
+                continue
+            if actual != expected:
+                failed.append(f"{address}: expected {expected}, read {actual}")
+
+        if failed:
+            return RestoreResult(
+                written=tuple(written),
+                failed=tuple(failed),
+                message="restore could not be confirmed: " + "; ".join(failed),
+            )
+        if not written:
+            return RestoreResult(
+                message="the maintenance memory already matches the backup",
+            )
+        return RestoreResult(
+            written=tuple(written),
+            message=f"{len(written)} cell(s) restored and confirmed",
+        )

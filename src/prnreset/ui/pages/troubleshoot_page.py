@@ -185,8 +185,15 @@ class TroubleshootPage(QWidget):
 
         self.summary.setText(i18n.t("troubleshoot.scanning"))
         self.summary.setVisible(True)
+        preferences = getattr(self.main_window, "preferences", None)
+        ignore = bool(getattr(preferences, "ignore_cartridge_detection", False))
         try:
-            report = self.session.fault_report()
+            try:
+                report = self.session.fault_report(ignore_cartridges=ignore)
+            except TypeError:
+                # Small stand-ins used by the tests only implement the
+                # historical no-argument reader.
+                report = self.session.fault_report()
         except Exception as exc:
             self.report = None
             self._clear_faults()

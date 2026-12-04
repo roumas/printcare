@@ -404,6 +404,10 @@ class DetectPage(QWidget):
         # channel is open (IEEE 1284 identification over USB, model-name
         # OID over SNMP). The manifest is therefore rebound now.
         rebound = self._rebind_manifest(session, device)
+        if rebound:
+            # The placeholder channel had no serial yet; now that the real
+            # driver is in place, keep the journal identity complete.
+            session.serial = session.read_serial()
         detection = session.detection
 
         self.sessions[device.device_key] = session
@@ -432,6 +436,8 @@ class DetectPage(QWidget):
         self.main_window.read_page.set_session(session)
         self.main_window.troubleshoot_page.set_session(session)
         self.main_window.firmware_page.set_session(session)
+        self.main_window.backups_page.set_session(session)
+        self.main_window.journal_page.refresh()
         self.main_window._update_safety_banner()
         self.connect_button.setEnabled(True)
 
@@ -475,6 +481,7 @@ class DetectPage(QWidget):
             driver=driver,
             transport=transport,
             policy=self.main_window.policy,
+            journal=self.main_window.journal,
         )
 
     def _match_manifest(self, device: DiscoveredDevice) -> PrinterManifest | None:

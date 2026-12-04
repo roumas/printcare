@@ -50,6 +50,20 @@ def captures_dir() -> Path:
     return path
 
 
+def journal_dir() -> Path:
+    """Per-printer maintenance journal, one JSONL file per machine."""
+    path = user_data_dir() / "journal"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def reports_dir() -> Path:
+    """Printable intervention reports."""
+    path = user_data_dir() / "reports"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def community_db_path() -> Path:
     return user_data_dir() / "community" / "entries.jsonl"
 

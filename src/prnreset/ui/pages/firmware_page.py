@@ -77,6 +77,7 @@ class FirmwarePage(QWidget):
         self.session: PrinterSession | None = None
         self.info: FirmwareInfo | None = None
         self._file_path = ""
+        self._last_verification: FileVerification | None = None
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -175,6 +176,78 @@ class FirmwarePage(QWidget):
         self.result.setVisible(False)
         layout.addWidget(self.result)
 
+        # A dated backup before a firmware update is the safety net: if the
+        # revision changes the maintenance memory, the previous state is one
+        # file away.
+        backup_title = QLabel(i18n.t("firmware.pre_backup_title"))
+        backup_title.setObjectName("sectionTitle")
+        layout.addWidget(backup_title)
+
+        self.pre_backup_hint = QLabel(i18n.t("firmware.pre_backup_hint"))
+        self.pre_backup_hint.setObjectName("pageSubtitle")
+        self.pre_backup_hint.setWordWrap(True)
+        layout.addWidget(self.pre_backup_hint)
+
+        self.pre_backup_button = QPushButton(i18n.t("firmware.pre_backup_button"))
+        self.pre_backup_button.clicked.connect(self.take_pre_backup)
+        self.pre_backup_button.setEnabled(False)
+        layout.addWidget(self.pre_backup_button, 0, Qt.AlignLeft)
+
+        self.pre_backup_result = QLabel("")
+        self.pre_backup_result.setObjectName("firmwareResult")
+        self.pre_backup_result.setWordWrap(True)
+        self.pre_backup_result.setVisible(False)
+        layout.addWidget(self.pre_backup_result)
+
+        # The tool does not flash the image itself, but it does keep the
+        # dated record the intervention report needs.
+        record_title = QLabel(i18n.t("firmware.record_title"))
+        record_title.setObjectName("sectionTitle")
+        layout.addWidget(record_title)
+
+        self.record_hint = QLabel(i18n.t("firmware.record_hint"))
+        self.record_hint.setObjectName("pageSubtitle")
+        self.record_hint.setWordWrap(True)
+        layout.addWidget(self.record_hint)
+
+        self.new_version_input = QLineEdit()
+        self.new_version_input.setPlaceholderText(i18n.t("firmware.record_placeholder"))
+        self.new_version_input.textChanged.connect(self._update_record_button)
+        layout.addWidget(self.new_version_input)
+
+        self.notes_input = QLineEdit()
+        self.notes_input.setPlaceholderText(i18n.t("firmware.record_notes"))
+        layout.addWidget(self.notes_input)
+
+        record_row = QHBoxLayout()
+        self.record_button = QPushButton(i18n.t("firmware.record_button"))
+        self.record_button.clicked.connect(self.record_update)
+        self.record_button.setEnabled(False)
+        record_row.addWidget(self.record_button)
+        record_row.addStretch(1)
+        layout.addLayout(record_row)
+
+        self.record_result = QLabel("")
+        self.record_result.setObjectName("firmwareResult")
+        self.record_result.setWordWrap(True)
+        self.record_result.setVisible(False)
+        layout.addWidget(self.record_result)
+
+        flash_title = QLabel(i18n.t("firmware.flash_title"))
+        flash_title.setObjectName("sectionTitle")
+        layout.addWidget(flash_title)
+
+        self.flash_note = QLabel(i18n.t("firmware.flash_disabled_body"))
+        self.flash_note.setObjectName("pageSubtitle")
+        self.flash_note.setWordWrap(True)
+        layout.addWidget(self.flash_note)
+
+        self.flash_button = QPushButton(i18n.t("firmware.flash_button"))
+        self.flash_button.clicked.connect(self.flash_selected)
+        self.flash_button.setEnabled(False)
+        self.flash_button.setToolTip(i18n.t("firmware.flash_disabled_tip"))
+        layout.addWidget(self.flash_button, 0, Qt.AlignLeft)
+
         layout.addStretch(1)
 
         scroll = QScrollArea()
@@ -194,8 +267,10 @@ class FirmwarePage(QWidget):
         if session is None:
             self.subtitle.setText(i18n.t("firmware.subtitle"))
             self._show_unknown("")
+            self._update_capabilities()
             return
         self.subtitle.setText(i18n.t("firmware.subtitle_device", device=session.device.description))
+        self._update_capabilities()
         self.refresh()
 
     def refresh(self) -> None:
@@ -256,6 +331,97 @@ class FirmwarePage(QWidget):
         self.choose_button.setEnabled(True)
         self.verify_button.setEnabled(enabled)
 
+    def _update_capabilities(self) -> None:
+        connected = self.session is not None
+        self.pre_backup_button.setEnabled(connected)
+        self._update_record_button()
+        can_flash = bool(getattr(self.session, "can_flash_firmware", False))
+        self.flash_button.setEnabled(can_flash)
+        self.flash_note.setText(
+            i18n.t("firmware.flash_enabled_body")
+            if can_flash
+            else i18n.t("firmware.flash_disabled_body")
+        )
+        self.flash_button.setToolTip("" if can_flash else i18n.t("firmware.flash_disabled_tip"))
+
+    def _update_record_button(self) -> None:
+        self.record_button.setEnabled(
+            self.session is not None and bool(self.new_version_input.text().strip())
+        )
+
+    def take_pre_backup(self) -> None:
+        """Capture a dated image before the operator updates the firmware."""
+        if self.session is None:
+            self._show_pre_backup(i18n.t("firmware.no_session"), error=True)
+            return
+        try:
+            _backup, path = self.session.take_backup_file(
+                event="pre-firmware",
+                label=i18n.t("journal.label.pre_firmware"),
+            )
+        except Exception as exc:
+            self._show_pre_backup(
+                i18n.t("firmware.pre_backup_failed", error=str(exc)),
+                error=True,
+            )
+            return
+        self._show_pre_backup(i18n.t("firmware.pre_backup_ok", path=str(path)))
+
+    def _show_pre_backup(self, text: str, *, error: bool = False) -> None:
+        self.pre_backup_result.setText(text)
+        self.pre_backup_result.setStyleSheet("color: #b91c1c;" if error else "color: #15803d;")
+        self.pre_backup_result.setVisible(True)
+
+    def record_update(self) -> None:
+        """Journal a firmware update performed with the vendor utility."""
+        if self.session is None:
+            self._show_record(i18n.t("firmware.no_session"), error=True)
+            return
+        version = self.new_version_input.text().strip()
+        if not version:
+            self._show_record(i18n.t("firmware.record_missing"), error=True)
+            return
+        verification = self._last_verification
+        sha = verification.sha256 if verification is not None else ""
+        try:
+            self.session.record_firmware_update(
+                version,
+                file_path=self._file_path,
+                sha256=sha,
+                notes=self.notes_input.text().strip(),
+            )
+        except Exception as exc:
+            self._show_record(i18n.t("firmware.record_failed", error=str(exc)), error=True)
+            return
+        self._show_record(i18n.t("firmware.recorded", version=version))
+        self.new_version_input.clear()
+        self.notes_input.clear()
+        self.refresh()
+
+    def _show_record(self, text: str, *, error: bool = False) -> None:
+        self.record_result.setText(text)
+        self.record_result.setStyleSheet("color: #b91c1c;" if error else "color: #15803d;")
+        self.record_result.setVisible(True)
+
+    def flash_selected(self) -> None:
+        """Send a verified image, when the model profile implements flashing."""
+        if self.session is None or not self._file_path:
+            self._show_record(i18n.t("firmware.no_file"), error=True)
+            return
+        verification = self._last_verification
+        try:
+            outcome = self.session.flash_firmware(
+                self._file_path,
+                expected_sha256=verification.sha256 if verification else "",
+            )
+        except Exception as exc:
+            self._show_record(i18n.t("firmware.record_failed", error=str(exc)), error=True)
+            return
+        self._show_record(
+            i18n.t("firmware.recorded", version=outcome.message or "—"),
+            error=not outcome.applied,
+        )
+
     def choose_file(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
             self,
@@ -274,9 +440,11 @@ class FirmwarePage(QWidget):
 
     def verify_selected(self) -> None:
         if not self._file_path:
+            self._last_verification = None
             self._show_result(None, error=i18n.t("firmware.no_file"))
             return
         verification = verify_file(self._file_path, self.expected_input.text())
+        self._last_verification = verification
         self._show_result(verification)
 
     def _show_result(

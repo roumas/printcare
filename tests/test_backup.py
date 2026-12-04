@@ -86,8 +86,35 @@ def test_diff_handles_length_change() -> None:
     assert report.changed[0].offset == 3
 
 
+def test_backup_roundtrip_records_firmware_and_event(tmp_path) -> None:
+    backup = create_backup(
+        b"\x00\x01",
+        manifest_id="test.model",
+        display_name="Test Model",
+        device_key="usb:04b8:0106",
+        device_description="Test Printer",
+        tool_version="0.1.0",
+        firmware_version="1.23A",
+        event="pre-firmware",
+        label="Before update",
+    )
+    path = tmp_path / "dated.prnbak"
+    backup.write(path)
+
+    loaded = Backup.read(path)
+
+    assert loaded.header.firmware_version == "1.23A"
+    assert loaded.header.event == "pre-firmware"
+    assert loaded.header.label == "Before update"
+
+
 def test_default_backup_name_is_filesafe() -> None:
     name = default_backup_name("epson.et-2750", "usb:04b8:0106")
     assert "/" not in name
     assert ":" not in name
     assert name.endswith(".prnbak")
+
+
+def test_default_backup_name_can_show_the_event() -> None:
+    name = default_backup_name("epson.et-2750", "usb:04b8:0106", event="pre-firmware")
+    assert name.startswith("pre-firmware_")

@@ -15,6 +15,8 @@ the app and not know whether writes are armed.
 
 from __future__ import annotations
 
+import contextlib
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
@@ -34,11 +36,14 @@ from PySide6.QtWidgets import (
 
 from prnreset.core import i18n
 from prnreset.core.audit import AuditLog
+from prnreset.core.journal import PrinterJournal
 from prnreset.core.manifest import Registry, build_registry
+from prnreset.core.preferences import Preferences, load_preferences, save_preferences
 from prnreset.core.safety import RiskLevel, SafetyPolicy
 from prnreset.ui.pages.backups_page import BackupsPage
 from prnreset.ui.pages.detect_page import DetectPage
 from prnreset.ui.pages.firmware_page import FirmwarePage
+from prnreset.ui.pages.journal_page import JournalPage
 from prnreset.ui.pages.live_mode_page import LiveModePage
 from prnreset.ui.pages.model_page import ModelsPage
 from prnreset.ui.pages.procedure_page import ProcedurePage
@@ -61,6 +66,7 @@ PAGE_KEYS: tuple[str, ...] = (
     "live",
     "warnings",
     "backups",
+    "journal",
     "models",
 )
 
@@ -76,6 +82,10 @@ class MainWindow(QMainWindow):
         self.registry: Registry = build_registry()
         self.policy = SafetyPolicy(audit=AuditLog())
         self.policy.confirmation = self._confirm_write
+        #: Settings that survive a restart (never the safety mode).
+        self.preferences: Preferences = load_preferences()
+        #: One journal per physical machine, shared by every page.
+        self.journal = PrinterJournal()
         #: The device the user connected to; arming live mode is scoped to it.
         self.current_device_key: str | None = None
         #: The session of that device, shared by the counter, diagnostic and
@@ -125,6 +135,7 @@ class MainWindow(QMainWindow):
         self.live_page = LiveModePage(self)
         self.warnings_page = WarningsPage(self)
         self.backups_page = BackupsPage(self)
+        self.journal_page = JournalPage(self)
         self.models_page = ModelsPage(self)
 
         for page in (
@@ -136,6 +147,7 @@ class MainWindow(QMainWindow):
             self.live_page,
             self.warnings_page,
             self.backups_page,
+            self.journal_page,
             self.models_page,
         ):
             self.stack.addWidget(page)
@@ -207,6 +219,7 @@ class MainWindow(QMainWindow):
             "nav.live",
             "nav.warnings",
             "nav.backups",
+            "nav.journal",
             "nav.models",
         ):
             item = QListWidgetItem(i18n.t(key))
@@ -313,8 +326,26 @@ class MainWindow(QMainWindow):
         if self.current_session is not None:
             self.troubleshoot_page.refresh()
             self.firmware_page.refresh()
+        self.journal_page.refresh()
         self.live_page.refresh()
         self._update_safety_banner()
+
+    # ----------------------------------------------------------- preferences
+
+    def set_ignore_cartridges(self, ignore: bool) -> None:
+        """Persist the operator's choice about cartridge surveillance.
+
+        This only changes what the tool reports and displays; it never sends
+        anything to the printer. The preference is saved at once so a restart
+        does not start nagging again about a supply the operator chose.
+        """
+        if self.preferences.ignore_cartridge_detection == ignore:
+            return
+        self.preferences.ignore_cartridge_detection = ignore
+        # A read-only data directory must not break the interface: the choice
+        # still applies for this session.
+        with contextlib.suppress(OSError):
+            save_preferences(self.preferences)
 
     def _update_safety_banner(self) -> None:
         self.safety_banner.refresh()

@@ -151,8 +151,20 @@ def _epson_warning_key(code: int) -> str:
     return "generic.unknown"
 
 
-def explain_epson(status: EpsonStatus, *, source: str = "EPSON-CTRL ST2") -> list[Fault]:
-    """Turn an Epson ST2 status into explained faults."""
+def explain_epson(
+    status: EpsonStatus,
+    *,
+    source: str = "EPSON-CTRL ST2",
+    ignore_cartridges: bool = False,
+) -> list[Fault]:
+    """Turn an Epson ST2 status into explained faults.
+
+    ``ignore_cartridges`` drops the faults that only concern a cartridge
+    (low ink, vendor cartridge warning). It is meant for a printer fitted
+    with third-party cartridges that the firmware reports as unknown: the
+    tool stops nagging about a supply the operator chose to use, while still
+    reporting waste-pad, paper and hardware faults.
+    """
     faults: list[Fault] = []
     if status.error_code is not None:
         fault = _make_fault(
@@ -160,7 +172,7 @@ def explain_epson(status: EpsonStatus, *, source: str = "EPSON-CTRL ST2") -> lis
             code=f"0x{status.error_code:02X}",
             source=source,
         )
-        if fault is not None:
+        if fault is not None and not (ignore_cartridges and _is_cartridge_fault(fault)):
             faults.append(fault)
 
     for warning in status.warning_codes:
@@ -170,13 +182,16 @@ def explain_epson(status: EpsonStatus, *, source: str = "EPSON-CTRL ST2") -> lis
             source=source,
             detail=f"0x{warning:02X}",
         )
-        if fault is not None:
+        if fault is not None and not (ignore_cartridges and _is_cartridge_fault(fault)):
             faults.append(fault)
 
     if status.status_code == 0 and status.error_code is None:
         fault = _make_fault("epson.status.error", code="status", source=source)
         if fault is not None:
             faults.append(fault)
+
+    if ignore_cartridges:
+        return faults
 
     for ink in status.inks:
         if ink.percent is None or ink.percent > 10:
@@ -207,11 +222,26 @@ def explain_epson(status: EpsonStatus, *, source: str = "EPSON-CTRL ST2") -> lis
     return faults
 
 
+#: Fault keys that only concern a cartridge, not the machine itself.
+CARTRIDGE_FAULT_KEYS = frozenset(
+    {
+        "epson.ink.low",
+        "epson.warn.ink_low",
+        "generic.consumable",
+    }
+)
+
+
+def _is_cartridge_fault(fault: Fault) -> bool:
+    return fault.key in CARTRIDGE_FAULT_KEYS
+
+
 def explain_pjl_text(
     code: str,
     text: str,
     *,
     source: str = "PJL",
+    ignore_cartridges: bool = False,
 ) -> list[Fault]:
     """Explain a PJL status code from the text the printer displays."""
     lowered = text.lower().strip()
@@ -241,6 +271,9 @@ def explain_pjl_text(
         key = "generic.paper"
     else:
         key = "generic.service"
+
+    if ignore_cartridges and key == "generic.consumable":
+        return []
 
     fault = _make_fault(key, code=code or "PJL", source=source, detail=text.strip() or "-")
     return [fault] if fault is not None else []
@@ -288,8 +321,14 @@ def read_faults(
     brand: str,
     device: str,
     model: str,
+    ignore_cartridges: bool = False,
 ) -> FaultReport:
-    """Read the state of a printer and explain every code it reports."""
+    """Read the state of a printer and explain every code it reports.
+
+    ``ignore_cartridges`` suppresses the faults that only concern a supply:
+    a third-party cartridge the firmware reports as unknown is not a machine
+    fault, and the operator asked the tool to stop treating it as one.
+    """
     report = FaultReport(device=device, model=model, brand=brand)
 
     reader = getattr(driver, "read_status", None)
@@ -299,7 +338,10 @@ def read_faults(
         except Exception as exc:
             report.reason = str(exc)
         else:
-            report.add(explain_epson(status), "EPSON-CTRL ST2")
+            report.add(
+                explain_epson(status, ignore_cartridges=ignore_cartridges),
+                "EPSON-CTRL ST2",
+            )
             report.status_fields["status"] = status.status_name
             if status.error_code is not None:
                 report.status_fields["error"] = f"0x{status.error_code:02X}"
@@ -312,20 +354,36 @@ def read_faults(
             report.status_fields["ink_count"] = str(len(status.inks))
 
     for text in read_snmp_texts(transport):
-        report.add(explain_pjl_text("SNMP", text, source="SNMP Printer MIB"), "SNMP Printer MIB")
+        report.add(
+            explain_pjl_text(
+                "SNMP",
+                text,
+                source="SNMP Printer MIB",
+                ignore_cartridges=ignore_cartridges,
+            ),
+            "SNMP Printer MIB",
+        )
         report.status_fields.setdefault("snmp", text)
 
     if getattr(transport, "supports_pjl", True):
         code, display, raw = read_pjl_status(transport)
         if code or display:
             report.add(
-                explain_pjl_text(code, display or raw, source="PJL"),
+                explain_pjl_text(
+                    code,
+                    display or raw,
+                    source="PJL",
+                    ignore_cartridges=ignore_cartridges,
+                ),
                 "PJL",
             )
             if code:
                 report.status_fields["pjl.code"] = code
             if display:
                 report.status_fields["pjl.display"] = display
+
+    if ignore_cartridges and report.faults:
+        report.faults = [fault for fault in report.faults if not _is_cartridge_fault(fault)]
 
     if not report.faults and not report.status_fields and not report.reason:
         report.reason = "the printer did not report any status code"

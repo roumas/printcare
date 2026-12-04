@@ -191,17 +191,49 @@ def test_a_write_invalidates_the_cached_cells(driver, manifest) -> None:
 
 
 def test_restore_writes_the_backup_back(driver, manifest) -> None:
+    from prnreset.core.backup import create_backup
+
+    printer = FakeEpsonPrinter(cells={address: 0xFF for address in ET2750_RESET})
+    payload = bytearray(driver.read_storage(printer))
+    base = driver.storage_base()
+    payload[47 - base] = 0x12
+    backup = create_backup(
+        bytes(payload),
+        manifest_id=manifest.id,
+        display_name=manifest.display_name,
+        device_key="fake",
+        device_description="Fake Epson",
+        tool_version="test",
+        extra={"base": base},
+    )
+
+    result = driver.restore(printer, backup)
+
+    assert result.ok, result.message
+    assert 47 in result.written
+    assert printer.cells[47] == 0x12
+
+
+def test_restore_skips_cells_that_already_match(driver, manifest) -> None:
+    from prnreset.core.backup import create_backup
+
     printer = FakeEpsonPrinter(cells={address: 0xFF for address in ET2750_RESET})
     payload = driver.read_storage(printer)
+    backup = create_backup(
+        payload,
+        manifest_id=manifest.id,
+        display_name=manifest.display_name,
+        device_key="fake",
+        device_description="Fake Epson",
+        tool_version="test",
+        extra={"base": driver.storage_base()},
+    )
 
-    class Backup:
-        pass
+    result = driver.restore(printer, backup)
 
-    backup = Backup()
-    backup.payload = payload  # type: ignore[attr-defined]
-    driver.restore(printer, backup)
-
-    assert printer.cells[47] == 0xFF
+    assert result.ok
+    assert result.written == ()
+    assert "already matches" in result.message
 
 
 def test_a_counter_without_a_database_entry_uses_the_manifest_cells(driver) -> None:

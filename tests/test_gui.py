@@ -53,7 +53,7 @@ def no_real_scan(monkeypatch):
 
 
 def test_window_builds(window) -> None:
-    assert window.stack.count() == 9
+    assert window.stack.count() == 10
 
 
 def test_every_page_loads(window) -> None:
@@ -601,3 +601,140 @@ def test_the_live_mode_page_follows_the_safety_policy(window) -> None:
     window.policy.disarm()
     page.refresh()
     assert page.state_label.text() == i18n.t("live.state_dry")
+
+
+# ------------------------------------------------- service-version additions
+
+
+def test_the_journal_page_lists_machines_and_events(window, tmp_path) -> None:
+    from prnreset.core.journal import PrinterJournal
+
+    journal = PrinterJournal(tmp_path / "journal")
+    journal.record(
+        kind="connect",
+        summary="Connexion",
+        manifest_id="epson.et-2750",
+        model="ET-2750",
+        serial="SN123",
+        device_key="usb:1",
+    )
+    journal.record(
+        kind="backup",
+        summary="Sauvegarde",
+        manifest_id="epson.et-2750",
+        model="ET-2750",
+        serial="SN123",
+        device_key="usb:1",
+    )
+    window.journal = journal
+
+    page = window.journal_page
+    page.refresh()
+
+    assert page.machine_list.count() == 1
+    assert page.table.rowCount() == 2
+    assert "ET-2750" in page.details.text()
+    assert page.report_button.isEnabled()
+
+
+def test_the_cartridge_toggle_hides_ink_and_is_persisted(window, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from prnreset.core.epson_status import InkLevel
+
+    saved: list[bool] = []
+    monkeypatch.setattr(
+        "prnreset.ui.main_window.save_preferences",
+        lambda preferences: saved.append(preferences.ignore_cartridge_detection),
+    )
+
+    class Session:
+        device = SimpleNamespace(description="Epson XP-700")
+        manifest = window.registry.require("epson.et-2750")
+
+        def __init__(self) -> None:
+            from prnreset.core.driver import get_driver
+
+            self.driver = get_driver(self.manifest)
+
+        def refresh_counters(self):
+            return []
+
+        def maintenance_plan(self):
+            from prnreset.core.plan import MaintenancePlan
+
+            return MaintenancePlan(model="Epson XP-700")
+
+        def ink_levels(self):
+            return [InkLevel(0x01, 0x00, 84, "black")]
+
+    window.preferences.ignore_cartridge_detection = False
+    page = window.read_page
+    page.cartridge_check.setChecked(False)
+    page.set_session(Session())
+    assert not page.ink_host.isHidden()
+
+    page.cartridge_check.setChecked(True)
+
+    assert page.ink_host.isHidden()
+    assert window.preferences.ignore_cartridge_detection is True
+    assert saved == [True]
+
+
+def test_the_firmware_page_keeps_direct_flashing_disabled(window) -> None:
+    from types import SimpleNamespace
+
+    class Session:
+        device = SimpleNamespace(description="Epson XP-700")
+        can_flash_firmware = False
+
+        def firmware_info(self):
+            from prnreset.core.firmware import FirmwareInfo
+
+            return FirmwareInfo(brand="epson", model="XP-700", current="RF11I5")
+
+    page = window.firmware_page
+    page.set_session(Session())
+
+    assert not page.flash_button.isEnabled()
+    assert "Aucun pilote" in page.flash_note.text() or "No bundled driver" in page.flash_note.text()
+
+
+def test_the_backups_page_enables_restore_only_for_a_capable_driver(
+    window, tmp_path, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("prnreset.ui.pages.backups_page.backups_dir", lambda: tmp_path)
+
+    class Session:
+        device = SimpleNamespace(description="Epson XP-700", device_key="usb:1")
+        can_restore = True
+
+    page = window.backups_page
+    page.set_session(None)
+    assert not page.restore_button.isEnabled()
+
+    page.set_session(Session())
+    assert page.restore_button.isEnabled()
+
+
+def test_the_troubleshoot_page_passes_the_cartridge_preference(window) -> None:
+    from types import SimpleNamespace
+
+    from prnreset.core.faults import FaultReport
+
+    seen: list[bool] = []
+
+    class Session:
+        device = SimpleNamespace(description="Epson XP-700")
+
+        def fault_report(self, *, ignore_cartridges: bool = False):
+            seen.append(ignore_cartridges)
+            return FaultReport(device="XP-700", model="XP-700", brand="epson")
+
+    window.preferences.ignore_cartridge_detection = True
+    page = window.troubleshoot_page
+    page.set_session(Session())
+
+    assert seen and seen[-1] is True

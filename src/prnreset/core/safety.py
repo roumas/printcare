@@ -63,6 +63,32 @@ class WriteRequest:
     on_leased_or_shared_device: bool = False
 
 
+@dataclass(frozen=True)
+class RestoreRequest:
+    """Describes a restore of a dated maintenance-memory backup."""
+
+    device_key: str
+    target_description: str
+    backup_date: str
+    backup_model: str
+    backup_device: str
+    backup_verified: bool
+    same_device: bool
+    physical_part_replaced: bool = False
+    allow_foreign: bool = False
+
+
+@dataclass(frozen=True)
+class FirmwareFlashRequest:
+    """Describes a firmware image the operator wants to send."""
+
+    device_key: str
+    target_description: str
+    image_name: str
+    sha256: str
+    verified: bool
+
+
 @dataclass
 class SafetyPolicy:
     """Mutable arming state of the application."""
@@ -155,6 +181,115 @@ class SafetyPolicy:
 
         self._audit(request, risk, "approved")
         return risk
+
+    def check_restore(self, request: RestoreRequest) -> RiskLevel:
+        """Validate a maintenance-memory restore, or raise.
+
+        A restore is a write of a whole dated image, so it is stricter than a
+        single counter: live mode must be armed for *this* machine, the file
+        must verify, and a backup taken from another machine needs an
+        explicit opt-in. The confirmation is never skipped.
+        """
+        self.require_armed(request.device_key)
+        if not request.backup_verified:
+            raise SafetyError(
+                "the backup is corrupted: its checksum does not match",
+                code="backup_corrupted",
+            )
+        if not request.same_device and not request.allow_foreign:
+            raise SafetyError(
+                "this backup was taken from another printer; enable "
+                "'restore on another machine' only when you mean it",
+                code="foreign_backup",
+            )
+
+        risk = RiskLevel.HIGH if request.same_device else RiskLevel.CRITICAL
+        if self.require_confirmation:
+            if self.confirmation is None:
+                raise SafetyError("no confirmation handler configured", code="no_confirmation")
+            body = self._render_restore_body(request, risk)
+            if not self.confirmation(
+                title="Confirm maintenance-memory restore",
+                body=body,
+                risk=risk,
+            ):
+                raise SafetyError("operation declined by the operator", code="declined")
+        if self.audit is not None:
+            self.audit.record(
+                action="restore_check",
+                outcome="approved",
+                device_key=request.device_key,
+                details={
+                    "backup_date": request.backup_date,
+                    "backup_model": request.backup_model,
+                    "backup_device": request.backup_device,
+                    "same_device": request.same_device,
+                    "risk": risk.name,
+                },
+            )
+        return risk
+
+    def check_firmware_flash(self, request: FirmwareFlashRequest) -> RiskLevel:
+        """Validate a firmware image before it is sent, or raise.
+
+        No bundled driver implements flashing, so this is only used by a
+        future model profile that declares a real protocol. The checks are
+        still here so that such a profile cannot bypass them.
+        """
+        self.require_armed(request.device_key)
+        if not request.verified:
+            raise SafetyError(
+                "the firmware hash has not been verified; refusing to flash",
+                code="firmware_unverified",
+            )
+        if self.require_confirmation:
+            if self.confirmation is None:
+                raise SafetyError("no confirmation handler configured", code="no_confirmation")
+            body = "\n".join(
+                [
+                    f"Target: {request.target_description}",
+                    f"Image: {request.image_name}",
+                    f"SHA-256: {request.sha256}",
+                    "Risk: CRITICAL",
+                    "",
+                    "A firmware write is irreversible if power is lost.",
+                    "The printer must be on mains power and must not be interrupted.",
+                ]
+            )
+            if not self.confirmation(
+                title="Confirm firmware flash",
+                body=body,
+                risk=RiskLevel.CRITICAL,
+            ):
+                raise SafetyError("operation declined by the operator", code="declined")
+        if self.audit is not None:
+            self.audit.record(
+                action="firmware_flash_check",
+                outcome="approved",
+                device_key=request.device_key,
+                details={
+                    "image": request.image_name,
+                    "sha256": request.sha256,
+                    "risk": RiskLevel.CRITICAL.name,
+                },
+            )
+        return RiskLevel.CRITICAL
+
+    def _render_restore_body(self, request: RestoreRequest, risk: RiskLevel) -> str:
+        lines = [
+            f"Target: {request.target_description}",
+            f"Backup: {request.backup_date}",
+            f"Backup model: {request.backup_model}",
+            f"Backup taken from: {request.backup_device}",
+            f"Same device: {'yes' if request.same_device else 'NO'}",
+            f"Risk: {risk.name}",
+            "",
+            "This writes the tracked maintenance memory of the printer.",
+            "A dated safety backup is taken automatically before the write.",
+            "If the backup comes from another machine, the counters and the",
+            "serial-linked state may not describe this printer.",
+        ]
+        return "\n".join(lines)
 
     def _render_body(self, request: WriteRequest, risk: RiskLevel) -> str:
         lines = [
