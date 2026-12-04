@@ -38,7 +38,7 @@ CELL_AFTER = 2
 CELL_REASON = 3
 
 #: The colour of a proposed value, a little stronger than the current one.
-PROPOSED_COLOR = QColor("#1d4ed8")
+PROPOSED_COLOR = QColor("#4338ca")
 MUTED_COLOR = QColor("#8b93a1")
 
 

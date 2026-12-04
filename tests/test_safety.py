@@ -90,7 +90,7 @@ def test_high_risk_refused_without_physical_replacement() -> None:
 
 def test_leased_device_is_high_risk() -> None:
     policy = SafetyPolicy(confirmation=lambda **_: True)
-    risk = policy.check_write(_request(on_leased_or_shared_device=True))
+    risk = policy.check_write(_request(on_leased_or_shared_device=True, owner_consent=True))
     assert risk >= RiskLevel.HIGH
 
 
@@ -139,3 +139,37 @@ def test_audit_log_records_decisions(tmp_path) -> None:
     assert entries
     assert entries[-1].action == "write_check"
     assert entries[-1].outcome == "approved"
+
+
+def test_live_write_refused_when_armed_for_another_device() -> None:
+    policy = SafetyPolicy(confirmation=lambda **_: True)
+    policy.arm("usb:04b8:9999")
+    with pytest.raises(SafetyError, match="not armed") as info:
+        policy.check_write(_request())
+    assert info.value.code == "not_armed"
+
+
+def test_live_write_allowed_when_armed_for_this_device() -> None:
+    policy = SafetyPolicy(confirmation=lambda **_: True)
+    policy.arm("usb:04b8:0106")
+    assert policy.check_write(_request()) >= RiskLevel.LOW
+
+
+def test_dry_run_needs_no_arming() -> None:
+    policy = SafetyPolicy(confirmation=lambda **_: True)
+    assert policy.dry_run
+    policy.check_write(_request())
+
+
+def test_backup_from_another_device_is_refused() -> None:
+    policy = SafetyPolicy(confirmation=lambda **_: True)
+    with pytest.raises(SafetyError, match="another printer") as info:
+        policy.check_write(_request(backup_matches_device=False))
+    assert info.value.code == "backup_foreign"
+
+
+def test_leased_device_needs_owner_consent() -> None:
+    policy = SafetyPolicy(confirmation=lambda **_: True)
+    with pytest.raises(SafetyError) as info:
+        policy.check_write(_request(on_leased_or_shared_device=True))
+    assert info.value.code == "owner_consent_required"

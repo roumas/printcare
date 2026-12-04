@@ -384,3 +384,96 @@ def test_a_model_without_a_commit_step_does_not_touch_the_flag(driver, manifest)
 
     assert applied, message
     assert 0x100 not in dict(printer.writes)
+
+
+# ------------------------------------------------------------ safety gates
+
+
+def _write(driver, manifest, printer, *, policy, device_key, backup):
+    counter = manifest.counter("main_waste")
+    assert counter is not None
+    return driver.write_counter(
+        printer,
+        counter,
+        policy=policy,
+        device_key=device_key,
+        target_description="Fake ET-2750",
+        physical_part_replaced=True,
+        on_leased_or_shared_device=False,
+        backup=backup,
+    )
+
+
+def _backup_of(driver, printer, *, device_key: str | None = None):
+    from prnreset.core.backup import create_backup
+
+    backup = driver.backup(printer, tool_version="test")
+    if device_key is None:
+        return backup
+    return create_backup(
+        backup.payload,
+        manifest_id=backup.header.manifest_id,
+        display_name=backup.header.display_name,
+        device_key=device_key,
+        device_description="another printer",
+        tool_version="test",
+    )
+
+
+def test_a_live_write_needs_live_mode_armed_for_this_printer(driver, manifest) -> None:
+    from prnreset.core.safety import SafetyError, SafetyPolicy
+
+    printer = FakeEpsonPrinter(cells={47: 0, 48: 0xA1, 49: 0x2A})
+    policy = SafetyPolicy(confirmation=lambda **_: True)
+    policy.arm("usb:another-printer")
+
+    with pytest.raises(SafetyError) as info:
+        _write(
+            driver,
+            manifest,
+            printer,
+            policy=policy,
+            device_key="usb:this-printer",
+            backup=_backup_of(driver, printer),
+        )
+    assert info.value.code == "not_armed"
+    assert printer.writes == []
+
+
+def test_a_backup_of_another_printer_does_not_allow_a_write(driver, manifest) -> None:
+    from prnreset.core.safety import SafetyError, SafetyPolicy
+
+    printer = FakeEpsonPrinter(cells={47: 0, 48: 0xA1, 49: 0x2A})
+    policy = SafetyPolicy(confirmation=lambda **_: True)
+    policy.arm("usb:this-printer")
+
+    with pytest.raises(SafetyError) as info:
+        _write(
+            driver,
+            manifest,
+            printer,
+            policy=policy,
+            device_key="usb:this-printer",
+            backup=_backup_of(driver, printer, device_key="usb:elsewhere"),
+        )
+    assert info.value.code == "backup_foreign"
+    assert printer.writes == []
+
+
+def test_an_armed_write_with_a_backup_of_this_printer_is_applied(driver, manifest) -> None:
+    from prnreset.core.safety import SafetyPolicy
+
+    printer = FakeEpsonPrinter(cells={47: 0, 48: 0xA1, 49: 0x2A})
+    policy = SafetyPolicy(confirmation=lambda **_: True, allow_unverified_recipes=True)
+    policy.arm("usb:this-printer")
+
+    outcome = _write(
+        driver,
+        manifest,
+        printer,
+        policy=policy,
+        device_key="usb:this-printer",
+        backup=_backup_of(driver, printer),
+    )
+    assert outcome.applied
+    assert printer.writes

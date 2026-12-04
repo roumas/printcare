@@ -1,0 +1,437 @@
+{
+  "nozzle_check": {
+    "order": 1,
+    "types": ["inkjet"],
+    "animation": "nozzle_check",
+    "minutes": 3,
+    "difficulty": 1,
+    "title": {"fr": "Vérifier les buses", "en": "Check the nozzles"},
+    "summary": {
+      "fr": "Imprimer un motif de test pour voir si des buses de la tête sont bouchées. C'est toujours la première chose à faire avant un nettoyage.",
+      "en": "Print a test pattern to see whether nozzles of the head are clogged. Always do this before a cleaning."
+    },
+    "tools": [
+      {"fr": "Une feuille A4 ordinaire", "en": "One sheet of plain A4 paper"}
+    ],
+    "steps": [
+      {
+        "title": {"fr": "Charger du papier", "en": "Load paper"},
+        "text": {
+          "fr": "Mettez une feuille A4 ordinaire dans le bac. Le papier photo fausse le résultat : l'encre ne s'y étale pas de la même façon.",
+          "en": "Put a sheet of plain A4 paper in the tray. Photo paper distorts the result: the ink spreads differently on it."
+        }
+      },
+      {
+        "title": {"fr": "Lancer la vérification", "en": "Start the check"},
+        "text": {
+          "fr": "Dans le menu Entretien du panneau, ou dans l'onglet Entretien du pilote, choisissez « Vérification des buses ». L'imprimante sort un motif en escalier, un bloc par couleur.",
+          "en": "In the Maintenance menu of the panel, or the Maintenance tab of the driver, choose \"Nozzle check\". The printer prints a staircase pattern, one block per colour."
+        }
+      },
+      {
+        "title": {"fr": "Lire le motif", "en": "Read the pattern"},
+        "text": {
+          "fr": "Si toutes les lignes sont continues, les buses sont propres : inutile de nettoyer. S'il manque des traits ou si une couleur est absente, des buses sont bouchées : passez au guide « Nettoyer les têtes ».",
+          "en": "If every line is continuous, the nozzles are clean: no cleaning needed. If strokes are missing or a colour is absent, nozzles are clogged: go to the \"Clean the print head\" guide."
+        }
+      },
+      {
+        "title": {"fr": "Couleur pâle ou absente ?", "en": "Faint or missing colour?"},
+        "text": {
+          "fr": "Une couleur entièrement absente peut aussi venir d'un réservoir vide ou d'une cartouche mal clipsée. Vérifiez les niveaux avant de lancer des nettoyages qui consomment de l'encre.",
+          "en": "A completely missing colour can also come from an empty tank or a badly seated cartridge. Check the levels before running cleanings that use ink."
+        }
+      }
+    ],
+    "warnings": [],
+    "brands": {
+      "epson": {"fr": "Epson : Paramètres > Entretien > Vérification des buses. Sur les modèles avec scanner, certains comparent le motif automatiquement.", "en": "Epson: Settings > Maintenance > Nozzle Check. Models with a scanner can compare the pattern automatically."},
+      "canon": {"fr": "Canon : Entretien > Impression du motif de vérification des buses. Comparez le motif aux exemples affichés à l'écran.", "en": "Canon: Maintenance > Print nozzle check pattern. Compare it with the examples shown on screen."},
+      "hp": {"fr": "HP : Outils > Rapport de qualité d'impression, ou application HP Smart > Qualité d'impression.", "en": "HP: Tools > Print Quality Report, or the HP Smart app > Print Quality."},
+      "brother": {"fr": "Brother : Encre > Améliorer la qualité > Vérifier la qualité d'impression.", "en": "Brother: Ink > Improve Print Quality > Check Print Quality."}
+    }
+  },
+  "head_cleaning": {
+    "order": 2,
+    "types": ["inkjet"],
+    "animation": "head_cleaning",
+    "minutes": 10,
+    "difficulty": 1,
+    "title": {"fr": "Nettoyer les têtes d'impression", "en": "Clean the print head"},
+    "summary": {
+      "fr": "L'imprimante amène la tête sur la station de capsulage, aspire de l'encre à travers les buses pour les déboucher, puis essuie la tête. L'encre aspirée part dans les tampons absorbeurs.",
+      "en": "The printer moves the head onto the capping station, sucks ink through the nozzles to clear them, then wipes the head. The ink sucked out goes into the waste ink pads."
+    },
+    "tools": [
+      {"fr": "Une feuille A4 ordinaire pour la vérification", "en": "Plain A4 paper for the check"}
+    ],
+    "steps": [
+      {
+        "title": {"fr": "Vérifier d'abord", "en": "Check first"},
+        "text": {
+          "fr": "Imprimez une vérification des buses. Ne nettoyez que si le motif montre des traits manquants : un nettoyage inutile consomme de l'encre et remplit les tampons.",
+          "en": "Print a nozzle check. Only clean if the pattern shows missing strokes: an unneeded cleaning uses ink and fills the pads."
+        },
+        "animation": "nozzle_check"
+      },
+      {
+        "title": {"fr": "Lancer un nettoyage", "en": "Start a cleaning"},
+        "text": {
+          "fr": "Menu Entretien > Nettoyage des têtes. Choisissez seulement les couleurs concernées si l'imprimante le propose. La tête se place sur la station de capsulage et la pompe aspire l'encre.",
+          "en": "Maintenance menu > Head cleaning. Pick only the affected colours if the printer offers it. The head parks on the capping station and the pump sucks the ink."
+        }
+      },
+      {
+        "title": {"fr": "Attendre la fin", "en": "Wait until it ends"},
+        "text": {
+          "fr": "Ne coupez pas l'alimentation et n'ouvrez pas le capot pendant le cycle (une à deux minutes). Une coupure à ce moment peut laisser la tête découverte, et l'encre sècherait.",
+          "en": "Do not switch off or open the cover during the cycle (one or two minutes). A power cut at that moment can leave the head uncapped, and the ink would dry."
+        }
+      },
+      {
+        "title": {"fr": "Vérifier à nouveau", "en": "Check again"},
+        "text": {
+          "fr": "Imprimez une nouvelle vérification des buses. Si le motif est complet, c'est terminé. Sinon, refaites un nettoyage, deux au maximum d'affilée.",
+          "en": "Print a new nozzle check. If the pattern is complete, you are done. Otherwise clean once more, two cleanings in a row at most."
+        },
+        "animation": "nozzle_check"
+      },
+      {
+        "title": {"fr": "Toujours bouché ? Laisser reposer", "en": "Still clogged? Let it rest"},
+        "text": {
+          "fr": "Après deux nettoyages sans amélioration, laissez l'imprimante allumée au repos au moins 6 heures (une nuit, c'est mieux) : l'encre fraîche ramollit le bouchon. Puis vérifiez et nettoyez encore une fois. Le nettoyage intensif reste le dernier recours.",
+          "en": "After two cleanings without improvement, leave the printer switched on and idle for at least 6 hours (overnight is better): fresh ink softens the clog. Then check and clean once more. The power cleaning is the last resort."
+        }
+      }
+    ],
+    "warnings": [
+      {"fr": "Chaque nettoyage envoie de l'encre dans les tampons absorbeurs et fait monter leur compteur. Enchaîner les nettoyages peut amener l'imprimante au blocage « tampons pleins ».", "en": "Every cleaning sends ink to the waste pads and raises their counter. Chaining cleanings can bring the printer to the \"pads full\" lock."},
+      {"fr": "Le nettoyage intensif consomme beaucoup d'encre : vérifiez que les réservoirs sont au-dessus du tiers avant de le lancer.", "en": "The power cleaning uses a lot of ink: make sure the tanks are above one third before running it."}
+    ],
+    "brands": {
+      "epson": {"fr": "Epson : Entretien > Nettoyage tête d'impression. Les modèles EcoTank proposent aussi un « Nettoyage intensif » à n'utiliser qu'en dernier recours, avec un long repos entre deux.", "en": "Epson: Maintenance > Print Head Cleaning. EcoTank models also offer a \"Power Cleaning\", a last resort, with a long rest between two."},
+      "canon": {"fr": "Canon : Entretien > Nettoyage, puis Nettoyage en profondeur si deux nettoyages n'ont rien changé. Sans effet, éteignez avec le bouton (sans débrancher) et attendez 24 heures.", "en": "Canon: Maintenance > Cleaning, then Deep Cleaning if two cleanings changed nothing. If it still fails, switch off with the button (do not unplug) and wait 24 hours."},
+      "hp": {"fr": "HP : Outils > Nettoyer les têtes d'impression. HP enchaîne trois niveaux ; ne passez au suivant que si le précédent n'a pas suffi.", "en": "HP: Tools > Clean Printhead. HP chains three levels; only go to the next one if the previous was not enough."},
+      "brother": {"fr": "Brother : Encre > Nettoyage, choisissez Noir, Couleur ou Tout. Brother propose aussi un nettoyage « Fort » à réserver aux cas tenaces.", "en": "Brother: Ink > Cleaning, choose Black, Colour or All. Brother also offers a \"Strong\" cleaning for stubborn cases."}
+    }
+  },
+  "head_alignment": {
+    "order": 3,
+    "types": ["inkjet"],
+    "animation": "alignment",
+    "minutes": 5,
+    "difficulty": 1,
+    "title": {"fr": "Aligner la tête d'impression", "en": "Align the print head"},
+    "summary": {
+      "fr": "Des traits verticaux en escalier, du texte flou ou des bandes après un transport : la tête n'imprime plus au même endroit à l'aller et au retour. L'alignement corrige ce décalage.",
+      "en": "Stepped vertical lines, blurry text or banding after a move: the head no longer prints at the same place going and coming back. The alignment corrects the offset."
+    },
+    "tools": [
+      {"fr": "Deux feuilles A4 ordinaires", "en": "Two sheets of plain A4 paper"}
+    ],
+    "steps": [
+      {
+        "title": {"fr": "Vérifier les buses avant", "en": "Check the nozzles first"},
+        "text": {
+          "fr": "Un alignement fait avec des buses bouchées donne un mauvais réglage. Faites une vérification des buses et nettoyez si besoin.",
+          "en": "An alignment made with clogged nozzles gives a wrong setting. Run a nozzle check and clean if needed."
+        },
+        "animation": "nozzle_check"
+      },
+      {
+        "title": {"fr": "Imprimer le motif d'alignement", "en": "Print the alignment pattern"},
+        "text": {
+          "fr": "Menu Entretien > Alignement des têtes (parfois « Alignement vertical » ou « Réglage de la tête »). Chargez du papier A4 ordinaire.",
+          "en": "Maintenance menu > Head alignment (sometimes \"Vertical alignment\" or \"Head adjustment\"). Load plain A4 paper."
+        }
+      },
+      {
+        "title": {"fr": "Choisir le meilleur motif", "en": "Pick the best pattern"},
+        "text": {
+          "fr": "Pour chaque groupe, repérez la case la plus uniforme, sans traits ni bandes visibles, et saisissez son numéro. Sur les modèles avec scanner, posez la feuille sur la vitre : la lecture est automatique.",
+          "en": "For each group, find the most uniform box, with no visible lines or bands, and enter its number. On models with a scanner, put the sheet on the glass: the reading is automatic."
+        }
+      },
+      {
+        "title": {"fr": "Contrôler", "en": "Check"},
+        "text": {
+          "fr": "Imprimez une page de texte et une image : les traits verticaux doivent être droits et nets.",
+          "en": "Print a text page and a picture: vertical lines must be straight and sharp."
+        }
+      }
+    ],
+    "warnings": [],
+    "brands": {
+      "epson": {"fr": "Epson : Entretien > Alignement tête d'impression > Alignement vertical (et Alignement de la ligne réglée si des lignes horizontales apparaissent).", "en": "Epson: Maintenance > Print Head Alignment > Vertical Alignment (and Ruled Line Alignment if horizontal lines appear)."},
+      "canon": {"fr": "Canon : Entretien > Alignement de la tête d'impression > Automatique (le motif est relu par le scanner).", "en": "Canon: Maintenance > Print Head Alignment > Auto (the pattern is read back by the scanner)."},
+      "hp": {"fr": "HP : Outils > Aligner les têtes d'impression ; l'alignement est souvent automatique après un changement de cartouche.", "en": "HP: Tools > Align Printhead; it often runs by itself after a cartridge change."},
+      "brother": {"fr": "Brother : Encre > Améliorer la qualité > Corriger l'alignement.", "en": "Brother: Ink > Improve Print Quality > Correct Alignment."}
+    }
+  },
+  "ink_refill": {
+    "order": 4,
+    "types": ["inkjet"],
+    "animation": "ink_refill",
+    "minutes": 5,
+    "difficulty": 1,
+    "title": {"fr": "Remplir un réservoir d'encre", "en": "Refill an ink tank"},
+    "summary": {
+      "fr": "Pour les imprimantes à réservoirs (EcoTank, MegaTank, InkBenefit...). Bien rempli, un réservoir ne fait jamais aspirer d'air à la tête.",
+      "en": "For tank printers (EcoTank, MegaTank, InkBenefit...). Kept filled, a tank never lets the head draw air."
+    },
+    "tools": [
+      {"fr": "Le flacon d'encre prévu pour ce modèle", "en": "The ink bottle made for this model"},
+      {"fr": "Un essuie-tout, des gants si possible", "en": "Paper towel, gloves if possible"}
+    ],
+    "steps": [
+      {
+        "title": {"fr": "Le bon flacon", "en": "The right bottle"},
+        "text": {
+          "fr": "Prenez le flacon de la bonne référence : sur les modèles récents, l'embout ne rentre que dans le réservoir de sa couleur. Une encre d'un autre type peut boucher la tête définitivement.",
+          "en": "Take the bottle with the right reference: on recent models the nozzle only fits the tank of its colour. Ink of another type can clog the head for good."
+        }
+      },
+      {
+        "title": {"fr": "Ouvrir le réservoir", "en": "Open the tank"},
+        "text": {
+          "fr": "Imprimante allumée et posée à plat, ouvrez le capot des réservoirs puis le bouchon de la couleur à remplir.",
+          "en": "With the printer on and level, open the tank cover, then the cap of the colour to fill."
+        }
+      },
+      {
+        "title": {"fr": "Verser", "en": "Pour"},
+        "text": {
+          "fr": "Retournez le flacon dans l'orifice : il se vide seul et s'arrête quand le réservoir est plein. Ne pressez pas le flacon. Ne dépassez pas le trait supérieur.",
+          "en": "Turn the bottle upside down into the opening: it empties by itself and stops when the tank is full. Do not squeeze the bottle. Do not go past the upper line."
+        }
+      },
+      {
+        "title": {"fr": "Refermer et confirmer", "en": "Close and confirm"},
+        "text": {
+          "fr": "Refermez bien le bouchon puis le capot. Si l'imprimante le demande, confirmez sur le panneau la couleur remplie pour remettre son niveau à jour.",
+          "en": "Close the cap firmly, then the cover. If the printer asks, confirm on the panel which colour was filled so it updates the level."
+        }
+      }
+    ],
+    "warnings": [
+      {"fr": "Ne laissez jamais l'encre descendre sous le trait inférieur : la tête aspirerait de l'air, et il faudrait plusieurs nettoyages pour la ré-amorcer.", "en": "Never let the ink go below the lower line: the head would draw air, and several cleanings would be needed to prime it again."},
+      {"fr": "Une fois remplie, ne penchez pas et ne retournez pas l'imprimante : l'encre coulerait.", "en": "Once filled, do not tilt or turn the printer over: the ink would leak."}
+    ],
+    "brands": {
+      "epson": {"fr": "Epson EcoTank : flacons à embout détrompé, remise à niveau confirmée sur le panneau pour certains modèles.", "en": "Epson EcoTank: keyed bottle nozzles; some models ask to confirm the refill on the panel."},
+      "canon": {"fr": "Canon MegaTank : réinitialisez le niveau dans le menu après le remplissage si le modèle le demande.", "en": "Canon MegaTank: reset the level in the menu after filling if the model asks."},
+      "hp": {"fr": "HP Smart Tank : remplissage jusqu'au trait, le flacon s'arrête seul.", "en": "HP Smart Tank: fill up to the line, the bottle stops by itself."},
+      "brother": {"fr": "Brother InkBenefit : ouvrez le capot avant droit, un réservoir par couleur.", "en": "Brother InkBenefit: open the front right cover, one tank per colour."}
+    }
+  },
+  "waste_pads": {
+    "order": 5,
+    "types": ["inkjet"],
+    "animation": "waste_pad",
+    "minutes": 30,
+    "difficulty": 3,
+    "title": {"fr": "Tampons absorbeurs et boîte de maintenance", "en": "Waste ink pads and maintenance box"},
+    "summary": {
+      "fr": "Chaque nettoyage envoie de l'encre dans des tampons au fond de l'imprimante. Un compteur estime leur remplissage ; à 100 %, l'imprimante se bloque pour éviter un débordement. Ce guide explique quoi faire avant de remettre ce compteur à zéro.",
+      "en": "Every cleaning sends ink into pads at the bottom of the printer. A counter estimates how full they are; at 100 % the printer locks to avoid an overflow. This guide explains what to do before resetting that counter."
+    },
+    "tools": [
+      {"fr": "Une boîte de maintenance neuve, ou des tampons de rechange", "en": "A new maintenance box, or replacement pads"},
+      {"fr": "Gants, sac plastique, essuie-tout", "en": "Gloves, a plastic bag, paper towel"}
+    ],
+    "steps": [
+      {
+        "title": {"fr": "Lire le compteur", "en": "Read the counter"},
+        "text": {
+          "fr": "Dans la page Compteurs, lisez le pourcentage des tampons et sauvegardez la mémoire. Un compteur proche de 100 % confirme que les tampons sont saturés, ou presque.",
+          "en": "In the Counters page, read the pads percentage and back up the memory. A counter near 100 % confirms the pads are, or almost are, saturated."
+        }
+      },
+      {
+        "title": {"fr": "Boîte de maintenance : la remplacer", "en": "Maintenance box: replace it"},
+        "text": {
+          "fr": "Beaucoup de modèles récents ont une boîte de maintenance accessible (à l'arrière ou sur le côté). Remplacez-la par une neuve : l'imprimante remet le compteur à zéro seule, aucun logiciel n'est nécessaire.",
+          "en": "Many recent models have a reachable maintenance box (at the back or the side). Replace it with a new one: the printer resets the counter by itself, no software needed."
+        }
+      },
+      {
+        "title": {"fr": "Tampons internes : les changer ou les vider", "en": "Internal pads: replace or drain them"},
+        "text": {
+          "fr": "Sur les autres modèles, les tampons sont sous le mécanisme. Leur remplacement demande un démontage : confiez-le à un atelier si vous n'en avez pas l'habitude. Une alternative est un kit d'évacuation vers un flacon extérieur.",
+          "en": "On other models the pads sit under the mechanism. Replacing them needs disassembly: leave it to a workshop if you are not used to it. An alternative is a drain kit to an outside bottle."
+        }
+      },
+      {
+        "title": {"fr": "Ensuite seulement, remettre à zéro", "en": "Only then, reset"},
+        "text": {
+          "fr": "Une fois les tampons neufs ou vidés, remettez le compteur à zéro dans la page Compteurs. Remettre à zéro sans changer les tampons laisse l'encre continuer à s'accumuler jusqu'à déborder.",
+          "en": "Once the pads are new or drained, reset the counter in the Counters page. Resetting without changing the pads lets the ink keep building up until it overflows."
+        }
+      }
+    ],
+    "warnings": [
+      {"fr": "Un tampon saturé qui déborde répand de l'encre sous l'imprimante et peut atteindre la carte électronique.", "en": "A saturated pad that overflows spreads ink under the printer and can reach the circuit board."},
+      {"fr": "L'encre usagée tache durablement : gants et sac plastique, et jetez les tampons selon les règles locales.", "en": "Waste ink stains for good: gloves and a plastic bag, and dispose of the pads according to local rules."}
+    ],
+    "brands": {
+      "epson": {"fr": "Epson : message « Les tampons d'encre arrivent en fin de vie ». Les EcoTank récents (ET-2850, ET-4850...) ont une boîte de maintenance remplaçable ; les anciens ont des tampons internes.", "en": "Epson: \"The printer's ink pads are at the end of their service life\". Recent EcoTank models (ET-2850, ET-4850...) have a replaceable maintenance box; older ones have internal pads."},
+      "canon": {"fr": "Canon : erreurs 5B00 / 5B02 (absorbeur d'encre plein). Certains MegaTank ont une cartouche de maintenance MC-G02 remplaçable.", "en": "Canon: errors 5B00 / 5B02 (ink absorber full). Some MegaTank models have a replaceable MC-G02 maintenance cartridge."},
+      "hp": {"fr": "HP : sur les Smart Tank, le kit d'entretien de la tête et la boîte d'entretien se changent selon les instructions HP.", "en": "HP: on Smart Tank models the printhead maintenance kit and box are changed following HP's instructions."},
+      "brother": {"fr": "Brother : message « Absorbeur d'encre plein » ; le remplacement est normalement fait par un réparateur agréé.", "en": "Brother: \"Ink Absorber Full\" message; the replacement is normally done by an authorised service centre."}
+    }
+  },
+  "roller_cleaning": {
+    "order": 6,
+    "types": ["inkjet", "laser"],
+    "animation": "roller",
+    "minutes": 10,
+    "difficulty": 2,
+    "title": {"fr": "Nettoyer les rouleaux d'entraînement", "en": "Clean the feed rollers"},
+    "summary": {
+      "fr": "Le papier n'est plus pris, plusieurs feuilles partent ensemble, ou des traces apparaissent au dos : les rouleaux sont encrassés de poussière de papier.",
+      "en": "Paper is no longer picked up, several sheets go through together, or marks appear on the back: the rollers are coated with paper dust."
+    },
+    "tools": [
+      {"fr": "Un chiffon non pelucheux légèrement humidifié à l'eau, bien essoré", "en": "A lint-free cloth slightly dampened with water, well wrung out"}
+    ],
+    "steps": [
+      {
+        "title": {"fr": "Essayer le nettoyage automatique", "en": "Try the automatic cleaning"},
+        "text": {
+          "fr": "Beaucoup d'imprimantes ont une fonction « Nettoyage des rouleaux » ou « Nettoyage du guide papier » : elle fait tourner les rouleaux sur une feuille. Lancez-la deux ou trois fois.",
+          "en": "Many printers have a \"Roller cleaning\" or \"Paper guide cleaning\" function: it turns the rollers on a sheet. Run it two or three times."
+        }
+      },
+      {
+        "title": {"fr": "Éteindre et débrancher", "en": "Switch off and unplug"},
+        "text": {
+          "fr": "Pour un nettoyage à la main, éteignez l'imprimante et débranchez-la. Sur une laser, attendez 30 minutes que l'unité de fusion refroidisse.",
+          "en": "For a cleaning by hand, switch the printer off and unplug it. On a laser, wait 30 minutes for the fuser to cool down."
+        }
+      },
+      {
+        "title": {"fr": "Essuyer les rouleaux", "en": "Wipe the rollers"},
+        "text": {
+          "fr": "Accédez aux rouleaux de prise papier (souvent en caoutchouc gris). Essuyez-les en les faisant tourner avec le doigt, jusqu'à ce que le chiffon ne noircisse plus.",
+          "en": "Reach the paper pick-up rollers (often grey rubber). Wipe them while turning them with a finger, until the cloth no longer turns dark."
+        }
+      },
+      {
+        "title": {"fr": "Laisser sécher", "en": "Let it dry"},
+        "text": {
+          "fr": "Laissez sécher quelques minutes, rebranchez et faites un essai avec quelques feuilles neuves et bien aérées.",
+          "en": "Let it dry a few minutes, plug back in and test with a few new, well-fanned sheets."
+        }
+      }
+    ],
+    "warnings": [
+      {"fr": "Pas d'alcool ni de solvant sur les rouleaux : le caoutchouc durcit et glisse encore plus.", "en": "No alcohol or solvent on the rollers: the rubber hardens and slips even more."},
+      {"fr": "Ne touchez pas la bande transparente (codeur) ni la tête sur une jet d'encre.", "en": "Do not touch the clear strip (encoder) or the head on an inkjet."}
+    ],
+    "brands": {
+      "epson": {"fr": "Epson : Entretien > Nettoyage guide papier.", "en": "Epson: Maintenance > Paper Guide Cleaning."},
+      "canon": {"fr": "Canon : Entretien > Nettoyage des rouleaux, puis Nettoyage de la platine inférieure si le dos des feuilles est taché.", "en": "Canon: Maintenance > Roller Cleaning, then Bottom Plate Cleaning if the back of the sheets is stained."}
+    }
+  },
+  "paper_jam": {
+    "order": 7,
+    "types": ["inkjet", "laser"],
+    "animation": "paper_jam",
+    "minutes": 5,
+    "difficulty": 1,
+    "title": {"fr": "Dégager un bourrage papier", "en": "Clear a paper jam"},
+    "summary": {
+      "fr": "Retirer une feuille coincée sans laisser de morceau dans le mécanisme et sans abîmer la tête ou l'unité de fusion.",
+      "en": "Remove a stuck sheet without leaving a scrap in the mechanism and without damaging the head or the fuser."
+    },
+    "tools": [],
+    "steps": [
+      {
+        "title": {"fr": "Arrêter l'impression", "en": "Stop printing"},
+        "text": {
+          "fr": "Annulez le travail en cours. Sur une laser, attendez que l'intérieur refroidisse : l'unité de fusion dépasse 150 °C.",
+          "en": "Cancel the current job. On a laser, wait for the inside to cool: the fuser goes above 150 °C."
+        }
+      },
+      {
+        "title": {"fr": "Ouvrir les accès", "en": "Open the covers"},
+        "text": {
+          "fr": "Ouvrez le capot indiqué par le message (avant, arrière, bac). Repérez la feuille sans forcer sur les pièces mobiles.",
+          "en": "Open the cover named by the message (front, back, tray). Find the sheet without forcing moving parts."
+        }
+      },
+      {
+        "title": {"fr": "Tirer lentement, à deux mains", "en": "Pull slowly, with both hands"},
+        "text": {
+          "fr": "Saisissez la feuille à deux mains et tirez doucement dans le sens où elle avance. Une feuille tirée d'un coup se déchire et laisse des morceaux.",
+          "en": "Hold the sheet with both hands and pull gently in the direction it travels. A sheet pulled in one go tears and leaves scraps."
+        }
+      },
+      {
+        "title": {"fr": "Chercher les morceaux", "en": "Look for scraps"},
+        "text": {
+          "fr": "Si la feuille s'est déchirée, vérifiez avec une lampe qu'aucun morceau ne reste. Refermez tout et relancez : l'imprimante reprend souvent la page.",
+          "en": "If the sheet tore, check with a torch that no scrap is left. Close everything and restart: the printer often reprints the page."
+        }
+      }
+    ],
+    "warnings": [
+      {"fr": "Jet d'encre : ne déplacez pas le chariot de la tête à la main s'il est bloqué, et ne touchez pas la bande transparente derrière lui.", "en": "Inkjet: do not move a stuck head carriage by hand, and do not touch the clear strip behind it."}
+    ],
+    "brands": {}
+  },
+  "toner_drum": {
+    "order": 8,
+    "types": ["laser"],
+    "animation": "toner",
+    "minutes": 5,
+    "difficulty": 1,
+    "title": {"fr": "Changer le toner ou le tambour", "en": "Replace the toner or the drum"},
+    "summary": {
+      "fr": "Sur une laser, le toner (la poudre) et le tambour (le cylindre photosensible) s'usent séparément ou ensemble selon le modèle. Une page pâle ou rayée indique lequel changer.",
+      "en": "On a laser, the toner (the powder) and the drum (the photosensitive cylinder) wear out separately or together depending on the model. A faint or streaked page tells which one to change."
+    },
+    "tools": [
+      {"fr": "La cartouche ou le tambour de remplacement", "en": "The replacement cartridge or drum"}
+    ],
+    "steps": [
+      {
+        "title": {"fr": "Toner ou tambour ?", "en": "Toner or drum?"},
+        "text": {
+          "fr": "Page de plus en plus pâle : le toner s'épuise. Traits ou taches qui se répètent à intervalle régulier : le tambour est usé ou rayé.",
+          "en": "Pages getting fainter: the toner is running out. Lines or spots repeating at regular intervals: the drum is worn or scratched."
+        }
+      },
+      {
+        "title": {"fr": "Sortir l'ensemble", "en": "Take the unit out"},
+        "text": {
+          "fr": "Ouvrez le capot avant et sortez l'ensemble en le tirant vers vous. Posez-le sur une feuille, le tambour vers le haut.",
+          "en": "Open the front cover and pull the unit towards you. Put it on a sheet of paper, drum facing up."
+        }
+      },
+      {
+        "title": {"fr": "Préparer la nouvelle cartouche", "en": "Prepare the new cartridge"},
+        "text": {
+          "fr": "Secouez doucement la nouvelle cartouche à l'horizontale, cinq ou six fois, pour répartir la poudre. Retirez les protections et l'opercule.",
+          "en": "Gently rock the new cartridge horizontally five or six times to spread the powder. Remove the guards and the seal."
+        }
+      },
+      {
+        "title": {"fr": "Remettre en place", "en": "Put it back"},
+        "text": {
+          "fr": "Glissez l'ensemble dans les rails jusqu'au déclic et refermez le capot. Si vous avez changé le tambour seul, remettez son compteur à zéro depuis le menu si la marque le demande.",
+          "en": "Slide the unit along the rails until it clicks and close the cover. If you changed the drum alone, reset its counter from the menu if the brand asks."
+        }
+      }
+    ],
+    "warnings": [
+      {"fr": "Ne touchez pas la surface du tambour (verte ou bleue) et ne l'exposez pas longtemps à la lumière.", "en": "Do not touch the drum surface (green or blue) and do not expose it to light for long."},
+      {"fr": "Du toner renversé s'essuie à sec avec un chiffon ; ne l'aspirez pas avec un aspirateur ménager, et lavez à l'eau froide.", "en": "Spilt toner is wiped dry with a cloth; do not use a household vacuum, and wash with cold water."}
+    ],
+    "brands": {
+      "brother": {"fr": "Brother : après un tambour neuf, remettez son compteur à zéro (menu Machine > Info. appareil > Durée de vie des pièces, ou levier sur l'unité selon le modèle).", "en": "Brother: after a new drum, reset its counter (Machine menu > Machine Info > Parts Life, or a lever on the unit depending on the model)."},
+      "lexmark": {"fr": "Lexmark : l'unité d'imagerie et la cartouche de toner sont séparées ; les messages du panneau indiquent laquelle changer.", "en": "Lexmark: the imaging unit and the toner cartridge are separate; the panel messages say which one to change."},
+      "kyocera": {"fr": "Kyocera : le tambour est prévu pour la durée de vie de l'imprimante ; seul le toner se change, et le kit de maintenance aux intervalles indiqués.", "en": "Kyocera: the drum is meant to last the printer's life; only the toner is changed, and the maintenance kit at the stated intervals."}
+    }
+  }
+}

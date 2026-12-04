@@ -64,28 +64,57 @@ class SafetyBanner(QFrame):
         key = getattr(self._window, "current_device_key", None)
         return str(key) if key else None
 
+    def _technician(self) -> bool:
+        return bool(getattr(self._window, "technician_mode", False))
+
     def refresh(self) -> None:
+        """Show one of three states.
+
+        * simulation, normal mode: nothing can be written, and arming is not
+          offered (it belongs to the technician);
+        * simulation, technician mode: still nothing is written, but the
+          technician can arm live mode for the selected printer;
+        * live mode armed: writes reach the printer.
+        """
         device_key = self._device_key()
-        if self.policy.dry_run:
+        if self.policy.dry_run and not self._technician():
             self.state_label.setText(i18n.t("banner.dry_run"))
-            self.state_label.setStyleSheet("color: #f0a020; font-weight: 600;")
+            self.state_label.setStyleSheet("color: #a5b4fc; font-weight: 700;")
+            self.toggle_button.setVisible(False)
+            self.setStyleSheet(
+                "QFrame#safetyBanner { background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,"
+                " stop:0 #111733, stop:1 #1e1b4b); border-bottom: 2px solid #14b8a6; }"
+            )
+        elif self.policy.dry_run:
+            self.state_label.setText(i18n.t("banner.tech_dry_run"))
+            self.state_label.setStyleSheet("color: #fde68a; font-weight: 800;")
+            self.toggle_button.setVisible(True)
             self.toggle_button.setText(i18n.t("banner.arm"))
             self.toggle_button.setEnabled(device_key is not None)
             self.toggle_button.setToolTip("" if device_key else i18n.t("banner.no_device"))
-            self.setStyleSheet("background-color: #3a2f10;")
+            self.setStyleSheet(
+                "QFrame#safetyBanner { background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,"
+                " stop:0 #3a2106, stop:1 #78350f); border-bottom: 2px solid #f59e0b; }"
+            )
         else:
             self.state_label.setText(i18n.t("banner.live", device=self.policy._armed_for or "?"))
-            self.state_label.setStyleSheet("color: #ff6060; font-weight: 700;")
+            self.state_label.setStyleSheet("color: #ffffff; font-weight: 800;")
+            self.toggle_button.setVisible(True)
             self.toggle_button.setText(i18n.t("banner.disarm"))
             self.toggle_button.setEnabled(True)
             self.toggle_button.setToolTip("")
-            self.setStyleSheet("background-color: #401818;")
+            self.setStyleSheet(
+                "QFrame#safetyBanner { background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,"
+                " stop:0 #7f1d1d, stop:1 #dc2626); border-bottom: 2px solid #fca5a5; }"
+            )
 
     def _on_toggle(self) -> None:
         if self.policy.dry_run:
             # Arming is scoped to the printer selected in the Detection
             # page: there is nothing to arm before one is connected.
             device_key = self._device_key()
+            if not self._technician():
+                return  # live mode belongs to the technician mode
             if not device_key:
                 self.state_label.setText(i18n.t("banner.no_device"))
                 return

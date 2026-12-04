@@ -316,6 +316,7 @@ class Driver(abc.ABC):
         physical_part_replaced: bool,
         on_leased_or_shared_device: bool,
         backup: Backup | None,
+        owner_consent: bool = False,
     ) -> WriteOutcome:
         """Write a counter value, honouring the safety policy.
 
@@ -332,6 +333,12 @@ class Driver(abc.ABC):
             recipe_verified=self.manifest.verified,
             physical_part_replaced=physical_part_replaced,
             on_leased_or_shared_device=on_leased_or_shared_device,
+            # The backup header records the transport key it was read
+            # through: compare it with the same key, not the session's.
+            backup_matches_device=(
+                backup is None or backup.header.device_key == self.transport_key(transport)
+            ),
+            owner_consent=owner_consent,
         )
         policy.check_write(request)
 

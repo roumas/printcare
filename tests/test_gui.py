@@ -53,7 +53,16 @@ def no_real_scan(monkeypatch):
 
 
 def test_window_builds(window) -> None:
-    assert window.stack.count() == 10
+    from prnreset.ui.main_window import PAGE_KEYS
+
+    assert window.stack.count() == len(PAGE_KEYS) == 14
+
+
+def test_the_window_opens_on_the_welcome_page(window) -> None:
+    assert window.current_page_key() == "welcome"
+    assert not window.home_button.isEnabled()
+    window.welcome_page.start_button.click()
+    assert window.current_page_key() == "detect"
 
 
 def test_every_page_loads(window) -> None:
@@ -72,23 +81,23 @@ def test_the_warnings_page_lists_its_cards(window) -> None:
 
 
 def test_the_home_button_is_only_active_away_from_home(window) -> None:
-    window.set_page(0)
+    window.set_page_by_key("welcome")
     assert not window.home_button.isEnabled()
-    window.set_page(2)
+    window.set_page_by_key("procedure")
     assert window.home_button.isEnabled()
     window.home_button.click()
-    assert window.stack.currentIndex() == 0
+    assert window.current_page_key() == "welcome"
 
 
 def test_the_read_page_explains_an_empty_session(window) -> None:
     page = window.read_page
-    window.set_page(1)
+    window.set_page_by_key("read")
 
     assert not page.empty_panel.isHidden()
     assert page.data_host.isHidden()
 
     page.empty_button.click()
-    assert window.stack.currentIndex() == 0
+    assert window.current_page_key() == "detect"
 
 
 def test_the_read_page_shows_the_memory_and_the_proposed_changes(window) -> None:
@@ -385,17 +394,27 @@ def test_detect_page_rebinds_the_manifest_once_the_model_is_known(window) -> Non
     assert session.detection.matched
 
 
+def _technician(window, enabled: bool) -> None:
+    """Switch the technician mode without saving the preference."""
+    window.preferences.technician_mode = enabled
+    window._apply_technician_mode()
+
+
 def test_safety_banner_reflects_the_policy(window) -> None:
     assert window.policy.dry_run is True
+    _technician(window, False)
     window.safety_banner.refresh()
     text = window.safety_banner.state_label.text()
     # The wording depends on the active language; check the meaning, not the
     # exact string, so this test does not depend on the i18n state.
     assert text == i18n.t("banner.dry_run")
+    # Outside the technician mode, live mode is not even offered.
+    assert window.safety_banner.toggle_button.isHidden()
 
 
 def test_the_banner_cannot_arm_without_a_printer(window) -> None:
     assert window.current_device_key is None
+    _technician(window, True)
     window.safety_banner.refresh()
 
     assert not window.safety_banner.toggle_button.isEnabled()
@@ -406,7 +425,8 @@ def test_the_banner_cannot_arm_without_a_printer(window) -> None:
 def test_the_banner_arms_live_mode_for_the_selected_printer(window, monkeypatch) -> None:
     key = "snmp:192.168.0.40:161"
     window.current_device_key = key
-    window.safety_banner.refresh()
+    _technician(window, True)
+    assert window.safety_banner.state_label.text() == i18n.t("banner.tech_dry_run")
 
     # Arming asks for its own confirmation; the dialog is answered yes here.
     monkeypatch.setattr(window, "_confirm_arm", lambda: True)
@@ -423,7 +443,7 @@ def test_the_banner_arms_live_mode_for_the_selected_printer(window, monkeypatch)
     # The same button disarms it again.
     window.safety_banner.toggle_button.click()
     assert window.policy.dry_run is True
-    assert window.safety_banner.state_label.text() == i18n.t("banner.dry_run")
+    assert window.safety_banner.state_label.text() == i18n.t("banner.tech_dry_run")
     assert window.read_page.plan_hint.text() == i18n.t("read.plan.hint_dry")
 
 
@@ -790,3 +810,420 @@ def test_the_troubleshoot_page_passes_the_cartridge_preference(window) -> None:
     page.set_session(Session())
 
     assert seen and seen[-1] is True
+
+
+# ---------------------------------------------------- technician mode, fleet
+
+
+@pytest.fixture
+def isolated_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRNRESET_DATA_DIR", str(tmp_path))
+    return tmp_path
+
+
+def test_technician_pages_are_hidden_until_technician_mode(isolated_data, app) -> None:
+    from prnreset.ui.main_window import TECHNICIAN_PAGES
+
+    window = MainWindow()
+    try:
+        window.set_technician_mode(False)
+        for key in TECHNICIAN_PAGES:
+            assert window.nav.isRowHidden(window._nav_row(key))
+        window.set_page_by_key("firmware")
+        window.set_technician_mode(False)
+        assert window.current_page_key() == "welcome"
+
+        window.set_technician_mode(True)
+        for key in TECHNICIAN_PAGES:
+            assert not window.nav.isRowHidden(window._nav_row(key))
+        assert window.tech_switch.isChecked()
+        assert window.tech_action.isChecked()
+        assert window.welcome_page.tech_switch.isChecked()
+        # Display only: it never arms anything.
+        assert window.policy.dry_run
+    finally:
+        window.close()
+
+
+def test_the_navigation_headers_cannot_be_selected(window) -> None:
+    from PySide6.QtCore import Qt
+
+    headers = [
+        window.nav.item(row)
+        for row in range(window.nav.count())
+        if window.nav.item(row).data(Qt.ItemDataRole.UserRole) is None
+    ]
+    assert len(headers) == 5
+    assert all(not (item.flags() & Qt.ItemFlag.ItemIsSelectable) for item in headers)
+
+
+def test_every_menu_entry_has_a_translation(window) -> None:
+    def walk(menu):
+        for action in menu.actions():
+            if action.menu() is not None:
+                yield action
+                yield from walk(action.menu())
+            elif not action.isSeparator():
+                yield action
+
+    for top in window.menuBar().actions():
+        assert "." not in top.text() or " " in top.text()
+        for action in walk(top.menu()):
+            text = action.text()
+            assert text and not text.startswith(("menu.", "nav.", "tech.")), text
+
+
+def test_the_fleet_page_registers_the_connected_printer(isolated_data, app, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from prnreset.ui import dialogs
+
+    window = MainWindow()
+    try:
+        page = window.fleet_page
+        assert not page.register_button.isEnabled()
+
+        session = SimpleNamespace(
+            device=SimpleNamespace(
+                device_key="usb:04b8:1234", description="EPSON ET-2750", serial=""
+            ),
+            manifest=SimpleNamespace(
+                display_name="Epson ET-2750", brand="epson", model="ET-2750", id="epson.et-2750"
+            ),
+            driver=None,
+            serial="X1Y2",
+        )
+        page.set_session(session)
+        assert page.register_button.isEnabled()
+
+        def fake_exec(self):
+            self.name_edit.setText("Epson du bureau")
+            self.location_edit.setText("Accueil")
+            self._accept()
+            return True
+
+        monkeypatch.setattr(dialogs.PrinterRecordDialog, "exec", fake_exec)
+        page.register_connected()
+
+        printers = window.fleet.printers()
+        assert [p.name for p in printers] == ["Epson du bureau"]
+        assert printers[0].serial == "X1Y2"
+        assert printers[0].device_key == "usb:04b8:1234"
+        assert not page.register_button.isEnabled()
+        assert page.active_badge.isVisibleTo(page)
+        assert window.welcome_figures()["fleet"] == 1
+    finally:
+        window.close()
+
+
+def test_the_window_stays_on_the_welcome_page_once_shown(window, app) -> None:
+    window.show()
+    for _ in range(10):
+        app.processEvents()
+    assert window.current_page_key() == "welcome"
+
+
+# --------------------------------------------- history, sessions, documents
+
+
+def test_back_and_forward_follow_the_pages_visited(window) -> None:
+    assert not window.back_button.isEnabled()
+    window.set_page_by_key("detect")
+    window.set_page_by_key("read")
+    window.set_page_by_key("fleet")
+    window.go_back()
+    assert window.current_page_key() == "read"
+    window.go_back()
+    assert window.current_page_key() == "detect"
+    assert window.forward_button.isEnabled()
+    window.go_forward()
+    assert window.current_page_key() == "read"
+    # A new page clears the forward history, as in a browser.
+    window.set_page_by_key("models")
+    assert not window.forward_button.isEnabled()
+    window.back_button.click()
+    assert window.current_page_key() == "read"
+
+
+def _fake_session(key: str, name: str):
+    from types import SimpleNamespace
+
+    from prnreset.core.safety import SafetyPolicy
+
+    return SimpleNamespace(
+        device=SimpleNamespace(device_key=key, description=name, serial=""),
+        manifest=SimpleNamespace(display_name=name, brand="epson", model=name, id="epson.generic"),
+        driver=None,
+        serial="",
+        policy=SafetyPolicy(),
+    )
+
+
+def test_several_connected_printers_are_listed_and_can_be_activated(
+    isolated_data, app, monkeypatch
+) -> None:
+    window = MainWindow()
+    try:
+        first = _fake_session("usb:04b8:0001", "Epson A")
+        second = _fake_session("tcp:192.168.0.9:9100", "Epson B")
+        window.detect_page.sessions.update(
+            {first.device.device_key: first, second.device.device_key: second}
+        )
+        window.fleet.register("Epson A atelier", device_key=first.device.device_key, brand="epson")
+
+        activated = []
+        monkeypatch.setattr(window, "activate_session", lambda s: activated.append(s))
+        page = window.fleet_page
+        page.refresh()
+
+        entries = [page.list.item(row).data(0x0100) for row in range(page.list.count())]
+        assert any(e.startswith("fleet\t") for e in entries)
+        assert "device\ttcp:192.168.0.9:9100" in entries
+
+        page._select(("device", "tcp:192.168.0.9:9100"))
+        assert page.register_button.isEnabled()
+        assert page.activate_button.isEnabled()
+        page.activate_selected()
+        assert activated == [second]
+    finally:
+        window.close()
+
+
+def test_switching_printer_disarms_live_mode(isolated_data, app) -> None:
+    window = MainWindow()
+    try:
+        first = _fake_session("usb:04b8:0001", "Epson A")
+        window.policy.arm("usb:04b8:0001")
+        other = _fake_session("usb:04b8:0002", "Epson B")
+        for page in (
+            "procedure_page",
+            "read_page",
+            "troubleshoot_page",
+            "firmware_page",
+            "backups_page",
+        ):
+            getattr(window, page).set_session = lambda _s: None
+        window.activate_session(other)
+        assert window.policy.dry_run
+        assert window.current_device_key == "usb:04b8:0002"
+        del first
+    finally:
+        window.close()
+
+
+def test_the_technical_sheet_is_written_as_a_pdf(isolated_data, app) -> None:
+    window = MainWindow()
+    try:
+        printer = window.fleet.register(
+            "Epson du bureau", brand="epson", model="ET-2750", manifest_id="epson.et-2750"
+        )
+        page = window.fleet_page
+        page.refresh()
+        page._select(("fleet", printer.slug))
+        target = page.generate_sheet(open_after=False)
+        assert target is not None and target.is_file()
+        assert target.read_bytes()[:5] == b"%PDF-"
+        assert target.stat().st_size > 2000
+        assert target in window.fleet.documents(printer.slug)
+    finally:
+        window.close()
+
+
+def test_the_photo_search_window_offers_commons_photos(app) -> None:
+    import json
+
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+    from PySide6.QtGui import QColor, QImage
+
+    from prnreset.ui.dialogs import PhotoSearchDialog
+
+    image = QImage(64, 48, QImage.Format.Format_RGB32)
+    image.fill(QColor("#336699"))
+    raw = QByteArray()
+    buffer = QBuffer(raw)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    png = bytes(raw.data())
+    answer = {
+        "query": {
+            "pages": {
+                "1": {
+                    "index": 1,
+                    "title": "File:Epson ET-2550 printer.jpg",
+                    "imageinfo": [
+                        {
+                            "mime": "image/png",
+                            "thumburl": "https://upload.example/1.png",
+                            "descriptionurl": "https://commons.wikimedia.org/wiki/File:1",
+                            "extmetadata": {
+                                "Artist": {"value": "Jane"},
+                                "LicenseShortName": {"value": "CC0"},
+                            },
+                        }
+                    ],
+                }
+            }
+        }
+    }
+
+    def fetch(url: str) -> bytes:
+        return png if url.startswith("https://upload.example/") else json.dumps(answer).encode()
+
+    dialog = PhotoSearchDialog(None, "epson", "ET-2750", fetch=fetch, threaded=False)
+    dialog.search()
+
+    assert dialog.results.count() == 1
+    assert dialog.use_button.isEnabled()
+    assert "CC0" in dialog.credit.text()
+    dialog._accept()
+    assert dialog.chosen is not None
+    assert dialog.image_data == png
+    assert dialog.chosen.suffix == ".png"
+
+
+def test_the_maintenance_page_walks_through_a_guide(window) -> None:
+    window.set_page_by_key("maintenance")
+    page = window.maintenance_page
+    assert window.current_page_key() == "maintenance"
+    assert page.list.count() >= 8
+
+    assert page.show_guide("head_cleaning")
+    assert page.animation.kind == "nozzle_check"  # step 1: check first
+    assert not page.prev_button.isEnabled()
+    page.next_step()
+    assert page.animation.kind == "head_cleaning"
+    assert "2" in page.step_counter.text()
+    while page.next_button.isEnabled():
+        page.next_step()
+    page.next_step()  # past the end: stays on the last step
+    assert page.prev_button.isEnabled()
+    assert not page.warnings.isHidden()
+
+    page.filter.setCurrentIndex(page.filter.findData("laser"))
+    from prnreset.ui.pages.maintenance_page import ROLE_GUIDE
+
+    ids = [page.list.item(i).data(ROLE_GUIDE).id for i in range(page.list.count())]
+    assert "toner_drum" in ids and "head_cleaning" not in ids
+    assert page.show_guide("head_cleaning")  # switches back to all printers
+    assert page.filter.currentData() is None
+
+
+def test_every_guide_animation_paints(app) -> None:
+    from PySide6.QtGui import QImage
+
+    from prnreset.ui.widgets.guide_anim import ANIMATIONS, GuideAnimation
+
+    widget = GuideAnimation()
+    widget.resize(400, 220)
+    for kind in ANIMATIONS:
+        widget.set_kind(kind)
+        for moment in (0.3, 1.7, 3.1, 4.6, 6.4, 7.9):
+            widget.frozen_time = moment
+            image = QImage(400, 220, QImage.Format.Format_ARGB32)
+            widget.render(image)
+
+
+def test_the_printcare_logo_is_drawn_everywhere(window, app, tmp_path) -> None:
+    from prnreset.ui.logo import logo_image, save_logo
+
+    image = logo_image(64)
+    assert image.pixelColor(32, 32).alpha() == 255  # the tile is opaque
+    assert image.pixelColor(0, 0).alpha() < 255  # with rounded corners
+    assert not window.brand_logo.pixmap().isNull()
+    assert window.windowTitle().startswith("PrintCare")
+    assert save_logo(tmp_path / "logo.png", 128).stat().st_size > 0
+
+
+def test_leaving_the_technician_mode_disarms_and_untints(window, monkeypatch) -> None:
+    key = "snmp:192.168.0.40:161"
+    window.current_device_key = key
+    _technician(window, True)
+    assert window.sidebar.property("technician") is True
+    assert not window.tech_badge.isHidden()
+    monkeypatch.setattr(window, "_confirm_arm", lambda: True)
+    window.safety_banner.toggle_button.click()
+    assert window.policy.is_armed_for(key)
+
+    _technician(window, False)
+
+    assert window.policy.dry_run is True
+    assert window.sidebar.property("technician") is False
+    assert window.tech_badge.isHidden()
+    assert window.safety_banner.state_label.text() == i18n.t("banner.dry_run")
+
+
+def test_the_connect_button_pulses_when_a_printer_can_be_connected(window) -> None:
+    window.set_page_by_key("detect")
+    window.show()
+    button = window.detect_page.connect_button
+    button.setEnabled(False)
+    assert not button.pulsing
+    button.setEnabled(True)
+    assert button.pulsing
+    button.busy("Connexion")
+    assert button.text().startswith("Connexion")
+    button.done()
+    assert button.text() == i18n.t("detect.connect")
+
+
+def test_the_model_figure_is_explained(window) -> None:
+    figures = window.welcome_figures()
+    assert figures["models"] == figures["epson"] + figures["others"]
+    window.welcome_page.refresh()
+    assert str(figures["others"]) in window.welcome_page.stats_host.toolTip()
+
+
+def _developer(window, enabled: bool) -> None:
+    """Switch the developer mode without saving the preference."""
+    window.preferences.developer_mode = enabled
+    window._apply_developer_mode()
+
+
+def _nav_row_hidden(window, key: str) -> bool:
+    from prnreset.ui.main_window import ROLE_KEY
+
+    for row in range(window.nav.count()):
+        if window.nav.item(row).data(ROLE_KEY) == key:
+            return window.nav.isRowHidden(row)
+    raise AssertionError(key)
+
+
+def test_the_developer_page_is_shown_only_in_developer_mode(window) -> None:
+    _developer(window, False)
+    assert _nav_row_hidden(window, "developer")
+    assert window.dev_badge.isHidden()
+    _technician(window, True)  # the technician mode does not reveal it
+    assert _nav_row_hidden(window, "developer")
+
+    _developer(window, True)
+    assert not _nav_row_hidden(window, "developer")
+    assert not window.dev_badge.isHidden()
+    assert window.policy.dry_run is True  # no right to write comes with it
+
+    window.set_page_by_key("developer")
+    _developer(window, False)
+    assert window.current_page_key() == "welcome"
+    _technician(window, False)
+
+
+def test_the_simulated_printer_connects_from_the_developer_page(
+    window, tmp_path, monkeypatch
+) -> None:
+    from prnreset.core.simulator import reset_simulated_memory
+
+    monkeypatch.setenv("PRNRESET_DATA_DIR", str(tmp_path))
+    reset_simulated_memory()
+    _developer(window, True)
+    window.developer_page.add_simulated_printer()
+    assert window.current_page_key() == "detect"
+    detect = window.detect_page
+    assert detect.devices[0].kind == "simulator"
+
+    detect.table.selectRow(0)
+    detect.connect_selected()
+
+    assert window.current_device_key == "simulator:ET-2750"
+    window.developer_page.refresh_traffic()
+    assert "« || »" in window.developer_page.traffic_view.toPlainText()
+    _developer(window, False)
+    reset_simulated_memory()

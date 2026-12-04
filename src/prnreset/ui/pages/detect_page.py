@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -46,6 +47,7 @@ from prnreset.core.epson_manifest import manifest_from_profile
 from prnreset.core.manifest import ManifestError, normalize
 from prnreset.core.models import PrinterManifest
 from prnreset.core.session import PrinterSession, build_transport
+from prnreset.ui.widgets.pulse_button import PulseButton
 
 __all__ = ["DetectPage"]
 
@@ -220,7 +222,9 @@ class DetectPage(QWidget):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
 
-        self.connect_button = QPushButton(i18n.t("detect.connect"))
+        # The next thing to click once a printer is selected: it pulses.
+        self.connect_button = PulseButton(i18n.t("detect.connect"))
+        self.connect_button.setObjectName("primaryButton")
         self.connect_button.setEnabled(False)
         self.connect_button.clicked.connect(self.connect_selected)
         layout.addWidget(self.connect_button)
@@ -387,18 +391,23 @@ class DetectPage(QWidget):
 
         self.status.setText(i18n.t("detect.connecting", device=device.description))
         self.connect_button.setEnabled(False)
+        self.connect_button.busy(i18n.t("detect.connecting_short"))
+        QApplication.processEvents()  # show it before the connection blocks
 
         try:
             session = self._build_session(device)
             session.connect()
         except ManifestError as exc:
+            self.connect_button.done()
             self.status.setText(str(exc))
             self.connect_button.setEnabled(True)
             return
         except Exception as exc:
+            self.connect_button.done()
             self.status.setText(i18n.t("detect.connect_failed", error=str(exc)))
             self.connect_button.setEnabled(True)
             return
+        self.connect_button.done()
 
         # The model of an Epson printer is often only readable once the
         # channel is open (IEEE 1284 identification over USB, model-name
@@ -411,8 +420,6 @@ class DetectPage(QWidget):
         detection = session.detection
 
         self.sessions[device.device_key] = session
-        self.main_window.current_session = session
-        self.main_window.current_device_key = device.device_key
 
         if detection is not None and detection.matched:
             self.table.setItem(row, COL_MATCH, QTableWidgetItem(session.manifest.display_name))
@@ -432,13 +439,9 @@ class DetectPage(QWidget):
             self.status.setText(i18n.t("detect.connected_unmatched", device=device.description))
             self.table.setItem(row, COL_MATCH, QTableWidgetItem(i18n.t("detect.no_match")))
 
-        self.main_window.procedure_page.set_session(session)
-        self.main_window.read_page.set_session(session)
-        self.main_window.troubleshoot_page.set_session(session)
-        self.main_window.firmware_page.set_session(session)
-        self.main_window.backups_page.set_session(session)
-        self.main_window.journal_page.refresh()
-        self.main_window._update_safety_banner()
+        # Every page now works on this printer; the others stay connected
+        # and can be brought back from the fleet page.
+        self.main_window.activate_session(session)
         self.connect_button.setEnabled(True)
 
     def _rebind_manifest(self, session: PrinterSession, device: DiscoveredDevice) -> bool:

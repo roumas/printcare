@@ -33,8 +33,10 @@ the answer in the audit log.
 | Guarantee | Where it is enforced |
 |---|---|
 | Writes are simulated by default | `SafetyPolicy.dry_run` defaults to `True` |
-| Arming is scoped to one device | `SafetyPolicy.arm(device_key)` |
+| Arming is scoped to one device | `SafetyPolicy.arm(device_key)`, checked again by `SafetyPolicy.check_write` for every live write |
 | A verified backup is mandatory | `SafetyPolicy.require_backup` |
+| The backup must come from the printer being written | `WriteRequest.backup_matches_device`, checked by `SafetyPolicy.check_write` |
+| A leased or shared printer needs the owner's consent | `WriteRequest.owner_consent`, asked each time by the GUI, `--owner-consent` in the CLI |
 | Physical replacement must be confirmed | `SafetyPolicy.check_write` |
 | Unverified recipes are refused | `SafetyPolicy.allow_unverified_recipes` |
 | Every decision is logged | `SafetyPolicy.audit` -> `AuditLog` |

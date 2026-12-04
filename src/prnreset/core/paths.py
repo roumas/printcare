@@ -44,6 +44,13 @@ def backups_dir() -> Path:
     return path
 
 
+def printers_dir() -> Path:
+    """The fleet: one folder per registered printer, with its backups."""
+    path = user_data_dir() / "printers"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def captures_dir() -> Path:
     path = user_cache_dir() / "captures"
     path.mkdir(parents=True, exist_ok=True)

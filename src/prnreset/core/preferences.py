@@ -30,6 +30,13 @@ class Preferences:
     #: cartridge warning as a fault. Useful for a printer fitted with
     #: third-party cartridges that the vendor firmware reports as unknown.
     ignore_cartridge_detection: bool = False
+    #: Show the technician pages and menus (firmware, live mode, raw
+    #: memory). Display only: it never arms anything, and a restart still
+    #: comes back in dry-run mode.
+    technician_mode: bool = False
+    #: Show the developer page (exchanges, simulated printer, versions).
+    #: It gives no right to write: live mode stays the technician's.
+    developer_mode: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -38,6 +45,8 @@ class Preferences:
     def from_dict(cls, data: dict[str, object]) -> Preferences:
         return cls(
             ignore_cartridge_detection=bool(data.get("ignore_cartridge_detection", False)),
+            technician_mode=bool(data.get("technician_mode", False)),
+            developer_mode=bool(data.get("developer_mode", False)),
         )
 
 

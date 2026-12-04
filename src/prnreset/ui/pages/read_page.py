@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -224,7 +225,7 @@ class ReadPage(QWidget):
         self.empty_button = QPushButton(i18n.t("action.go_detect"))
         self.empty_button.setObjectName("primaryButton")
         self.empty_button.setCursor(Qt.PointingHandCursor)
-        self.empty_button.clicked.connect(lambda: self.main_window.set_page(0))
+        self.empty_button.clicked.connect(lambda: self.main_window.set_page_by_key("detect"))
         layout.addWidget(self.empty_button, 0, Qt.AlignLeft)
 
         return panel
@@ -462,17 +463,37 @@ class ReadPage(QWidget):
         except Exception as exc:
             self._show_status(str(exc))
             return
-        self._show_status(i18n.t("read.backup_saved", path=str(path)))
+        message = i18n.t("read.backup_saved", path=str(path))
+        # A registered printer keeps a copy of each backup in its folder.
+        fleet_page = getattr(self.main_window, "fleet_page", None)
+        filed = fleet_page.file_backup_if_registered(path) if fleet_page else None
+        if filed:
+            message += " " + i18n.t("fleet.backup_filed", path=filed)
+        self._show_status(message)
 
     def request_reset(self, counter_id: str) -> None:
         """Reset one counter, honouring the safety policy."""
         if self.session is None:
             return
+        leased = self.leased_check.isChecked()
+        owner_consent = False
+        if leased:
+            # A leased or page-billed machine: its counters may be a billing
+            # instrument. The operator must say, each time, that they may.
+            answer = QMessageBox.question(
+                self,
+                i18n.t("read.owner_consent_title"),
+                i18n.t("read.owner_consent_body"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            owner_consent = answer == QMessageBox.StandardButton.Yes
         try:
             outcome = self.session.write_counter(
                 counter_id,
                 physical_part_replaced=self.physical_check.isChecked(),
-                on_leased_or_shared_device=self.leased_check.isChecked(),
+                on_leased_or_shared_device=leased,
+                owner_consent=owner_consent,
             )
         except Exception as exc:
             self._show_status(i18n.t("read.reset_failed", error=str(exc)))

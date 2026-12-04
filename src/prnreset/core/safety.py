@@ -61,6 +61,13 @@ class WriteRequest:
     recipe_verified: bool
     physical_part_replaced: bool = False
     on_leased_or_shared_device: bool = False
+    #: ``False`` when the backup was taken from another printer than the
+    #: one being written. Such a backup cannot restore this machine, so it
+    #: does not count as the mandatory backup.
+    backup_matches_device: bool = True
+    #: The operator confirmed that they own the leased or shared printer,
+    #: or that its owner agreed to the reset.
+    owner_consent: bool = False
 
 
 @dataclass(frozen=True)
@@ -156,6 +163,18 @@ class SafetyPolicy:
                 code="backup_required",
             )
 
+        if self.require_backup and not request.backup_matches_device:
+            raise SafetyError(
+                "the backup was taken from another printer; take a backup of "
+                "this device before writing",
+                code="backup_foreign",
+            )
+
+        # A live write is only allowed on the device live mode was armed
+        # for. A dry run writes nothing and needs no arming.
+        if not self.dry_run:
+            self.require_armed(request.device_key)
+
         if not request.recipe_verified and not self.allow_unverified_recipes:
             raise SafetyError(
                 "this recipe is not verified by the community; enable "
@@ -169,6 +188,13 @@ class SafetyPolicy:
                 "high-risk operation refused: the physical consumable (pad/tank/kit) "
                 "must be replaced first",
                 code="physical_part_required",
+            )
+
+        if request.on_leased_or_shared_device and not request.owner_consent:
+            raise SafetyError(
+                "this printer is leased or shared: its counters may be a billing "
+                "instrument; confirm that you own it or that its owner agreed",
+                code="owner_consent_required",
             )
 
         if self.require_confirmation:
@@ -318,6 +344,8 @@ class SafetyPolicy:
                 "dry_run": self.dry_run,
                 "verified_recipe": request.recipe_verified,
                 "physical_part_replaced": request.physical_part_replaced,
+                "leased_or_shared": request.on_leased_or_shared_device,
+                "owner_consent": request.owner_consent,
             },
         )
 

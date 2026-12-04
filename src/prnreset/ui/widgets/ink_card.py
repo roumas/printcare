@@ -28,7 +28,7 @@ __all__ = ["InkCard"]
 
 #: The colour of the chip drawn next to the cartridge name.
 INK_COLORS: dict[str, str] = {
-    "black": "#16181d",
+    "black": "#0f172a",
     "matte_black": "#1f2937",
     "cyan": "#06b6d4",
     "magenta": "#db2777",

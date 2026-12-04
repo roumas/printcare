@@ -50,6 +50,10 @@ def build_transport(
     manifest: PrinterManifest,
 ) -> Transport:
     """Create the transport matching a discovered device."""
+    if device.kind == "simulator":
+        from prnreset.core.simulator import SimulatedEpsonPrinter
+
+        return SimulatedEpsonPrinter(device.identifier)
     if device.kind == "usb":
         if manifest.brand.lower() == "epson":
             # Epson does not answer EPSON-CTRL on raw bulk endpoints: the
@@ -580,6 +584,7 @@ class PrinterSession:
         *,
         physical_part_replaced: bool = False,
         on_leased_or_shared_device: bool = False,
+        owner_consent: bool = False,
     ) -> WriteOutcome:
         """Reset one counter, going through the safety policy."""
         counter = self.manifest.counter(counter_id)
@@ -601,6 +606,7 @@ class PrinterSession:
             physical_part_replaced=physical_part_replaced,
             on_leased_or_shared_device=on_leased_or_shared_device,
             backup=self.backup,
+            owner_consent=owner_consent,
         )
         self._journal(
             kind="reset",

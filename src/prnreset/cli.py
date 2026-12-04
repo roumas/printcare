@@ -502,6 +502,7 @@ def cmd_reset(args: argparse.Namespace) -> int:
                     counter_id,
                     physical_part_replaced=args.physical_replaced,
                     on_leased_or_shared_device=args.leased,
+                    owner_consent=args.owner_consent,
                 )
             except SafetyError as exc:
                 console.print(f"[red]refused: {exc}[/red]")
@@ -972,6 +973,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--leased",
         action="store_true",
         help="the device is leased or billed by page count",
+    )
+    p_reset.add_argument(
+        "--owner-consent",
+        action="store_true",
+        help="with --leased: you own the device, or its owner agreed to the reset",
     )
     p_reset.add_argument(
         "--allow-unverified",

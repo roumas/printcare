@@ -228,7 +228,7 @@ def build_report_html(
 </head>
 <body>
 <div class="header">
-    <div class="brand">prn-reset-hub</div>
+    <div class="brand">PrintCare</div>
     <h1>{_e(i18n.t("report.title"))}</h1>
     <div class="meta">{_e(i18n.t("report.generated", date=generated_iso))}</div>
     <div class="meta">{_e(i18n.t("report.reference", reference=record.reference))}</div>
