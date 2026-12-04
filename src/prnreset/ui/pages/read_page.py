@@ -275,16 +275,20 @@ class ReadPage(QWidget):
         for column in range(columns):
             self.cards_layout.setColumnStretch(column, 1)
 
+    def update_mode_hint(self) -> None:
+        """Reflect the current safety mode above the proposal table."""
+        self.plan_hint.setText(
+            i18n.t("read.plan.hint_live")
+            if not self.main_window.policy.dry_run
+            else i18n.t("read.plan.hint_dry")
+        )
+
     def _populate_plan(self, plan: MaintenancePlan) -> None:
         if self.session is None:
             return
 
         self.proposal_table.populate(plan, self.session.manifest)
-        self.plan_hint.setText(
-            i18n.t("read.plan.hint_live")
-            if not self.session.policy.dry_run
-            else i18n.t("read.plan.hint_dry")
-        )
+        self.update_mode_hint()
 
         if plan.storage_available:
             self.memory_view.setVisible(True)

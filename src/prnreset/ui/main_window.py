@@ -58,6 +58,8 @@ class MainWindow(QMainWindow):
         self.registry: Registry = build_registry()
         self.policy = SafetyPolicy(audit=AuditLog())
         self.policy.confirmation = self._confirm_write
+        #: The device the user connected to; arming live mode is scoped to it.
+        self.current_device_key: str | None = None
 
         self._build_ui()
         self._build_menu()
@@ -80,7 +82,8 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        self.safety_banner = SafetyBanner(self.policy)
+        self.safety_banner = SafetyBanner(self.policy, window=self)
+        self.safety_banner.mode_changed.connect(self._update_safety_banner)
         layout.addWidget(self.safety_banner)
 
         body = QWidget()
@@ -270,6 +273,7 @@ class MainWindow(QMainWindow):
             self.status.showMessage(i18n.t("status.dry_run"))
         else:
             self.status.showMessage(i18n.t("status.live", device=self.policy._armed_for or "?"))
+        self.read_page.update_mode_hint()
 
     # ------------------------------------------------------------- accessors
 

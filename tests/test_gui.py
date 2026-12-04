@@ -394,6 +394,35 @@ def test_safety_banner_reflects_the_policy(window) -> None:
     assert text == i18n.t("banner.dry_run")
 
 
+def test_the_banner_cannot_arm_without_a_printer(window) -> None:
+    assert window.current_device_key is None
+    window.safety_banner.refresh()
+
+    assert not window.safety_banner.toggle_button.isEnabled()
+    window.safety_banner._on_toggle()
+    assert window.policy.dry_run is True
+
+
+def test_the_banner_arms_live_mode_for_the_selected_printer(window) -> None:
+    key = "snmp:192.168.0.40:161"
+    window.current_device_key = key
+    window.safety_banner.refresh()
+
+    assert window.safety_banner.toggle_button.isEnabled()
+    window.safety_banner.toggle_button.click()
+
+    assert window.policy.dry_run is False
+    assert window.policy.is_armed_for(key)
+    assert window.safety_banner.state_label.text() == i18n.t("banner.live", device=key)
+    assert window.read_page.plan_hint.text() == i18n.t("read.plan.hint_live")
+
+    # The same button disarms it again.
+    window.safety_banner.toggle_button.click()
+    assert window.policy.dry_run is True
+    assert window.safety_banner.state_label.text() == i18n.t("banner.dry_run")
+    assert window.read_page.plan_hint.text() == i18n.t("read.plan.hint_dry")
+
+
 def test_backup_page_handles_an_empty_directory(window, tmp_path, monkeypatch) -> None:
     from prnreset.core import paths
 

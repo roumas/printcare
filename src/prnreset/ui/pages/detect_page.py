@@ -378,6 +378,13 @@ class DetectPage(QWidget):
             return
         device = self.devices[row]
 
+        # Arming is scoped to one printer: connecting to another one must
+        # drop the live mode instead of leaving it armed for a machine that
+        # is no longer selected.
+        policy = self.main_window.policy
+        if not policy.dry_run and not policy.is_armed_for(device.device_key):
+            policy.disarm()
+
         self.status.setText(i18n.t("detect.connecting", device=device.description))
         self.connect_button.setEnabled(False)
 
