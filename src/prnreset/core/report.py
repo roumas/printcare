@@ -11,12 +11,16 @@ interface can save it as HTML or render it to PDF without a second template.
 
 from __future__ import annotations
 
+import base64
 import html
+import mimetypes
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 from prnreset.core import i18n
+from prnreset.core.branding import AUTHOR
 from prnreset.core.journal import JournalEntry, PrinterRecord
 
 __all__ = ["ReportSummary", "build_report_html", "report_filename", "summarize"]
@@ -124,11 +128,34 @@ def _event_rows(entries: list[JournalEntry]) -> str:
     )
 
 
+def _photo_block(record: PrinterRecord, photo_path: Path | None) -> str:
+    """Embed the machine photo so the report stays a single portable file."""
+    if photo_path is None:
+        return ""
+    path = Path(photo_path)
+    if not path.is_file():
+        return ""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return ""
+    if not data:
+        return ""
+    mime = mimetypes.guess_type(path.name)[0] or "image/png"
+    encoded = base64.b64encode(data).decode("ascii")
+    alt = i18n.t("report.photo", name=record.display_name)
+    return (
+        f"<h2>{_e(i18n.t('report.photo_title'))}</h2>"
+        f'<div class="photo"><img src="data:{mime};base64,{encoded}" alt="{_e(alt)}"></div>'
+    )
+
+
 def build_report_html(
     record: PrinterRecord,
     entries: Iterable[JournalEntry],
     *,
     generated: float | None = None,
+    photo_path: Path | None = None,
 ) -> str:
     """Build a self-contained, printable HTML report for one machine."""
     items = list(entries)
@@ -161,6 +188,7 @@ def build_report_html(
         f'<div class="count"><span>{_e(label)}</span><strong>{_e(value)}</strong></div>'
         for label, value in counts
     )
+    photo_html = _photo_block(record, photo_path)
 
     return f"""<!DOCTYPE html>
 <html lang="{_e(i18n.current_language())}">
@@ -193,6 +221,7 @@ def build_report_html(
     .count strong {{ font-size: 14pt; }}
     .signature {{ display: flex; gap: 8mm; margin-top: 10mm; }}
     .signature div {{ flex: 1; border-top: 1px solid #59616f; padding-top: 2mm; color: #59616f; font-size: 8.5pt; }}
+    .photo img {{ display: block; max-width: 90mm; max-height: 70mm; border: 1px solid #e3e7ee; border-radius: 2mm; }}
     .footer {{ margin-top: 8mm; color: #8b93a1; font-size: 8pt; border-top: 1px solid #e3e7ee; padding-top: 2mm; }}
     @media print {{ .no-print {{ display: none; }} }}
 </style>
@@ -207,6 +236,7 @@ def build_report_html(
 
 <h2>{_e(i18n.t("report.machine"))}</h2>
 <table><tbody>{identity_rows}</tbody></table>
+{photo_html}
 
 <h2>{_e(i18n.t("report.summary"))}</h2>
 <div class="counts">{count_rows}</div>
@@ -223,7 +253,7 @@ def build_report_html(
     <div>{_e(i18n.t("report.signature_customer"))}</div>
 </div>
 
-<div class="footer">{_e(i18n.t("report.footer"))}</div>
+<div class="footer">{_e(i18n.t("report.footer", author=AUTHOR))}</div>
 </body>
 </html>
 """

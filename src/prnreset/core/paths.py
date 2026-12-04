@@ -57,6 +57,20 @@ def journal_dir() -> Path:
     return path
 
 
+def journal_photos_dir() -> Path:
+    """Photos attached to the machines of the journal."""
+    path = journal_dir() / "photos"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def journal_documents_dir() -> Path:
+    """Documents attached to the machines of the journal."""
+    path = journal_dir() / "documents"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def reports_dir() -> Path:
     """Printable intervention reports."""
     path = user_data_dir() / "reports"

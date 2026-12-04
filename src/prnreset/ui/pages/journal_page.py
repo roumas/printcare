@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QSplitter,
     QTableWidget,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from prnreset.core import i18n
+from prnreset.core.documentation import MachineDocuments, official_documents
 from prnreset.core.journal import JournalEntry, PrinterRecord
 from prnreset.core.paths import reports_dir
 from prnreset.core.report import build_report_html, report_filename
@@ -51,6 +53,9 @@ class JournalPage(QWidget):
         super().__init__()
         self.main_window = main_window
         self._current_reference = ""
+        self._current_record: PrinterRecord | None = None
+        self._photo_path: Path | None = None
+        self._documents = MachineDocuments()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 18, 18, 18)
@@ -113,6 +118,12 @@ class JournalPage(QWidget):
         self.details.setWordWrap(True)
         right_layout.addWidget(self.details)
 
+        identity_tools = QHBoxLayout()
+        identity_tools.setSpacing(16)
+        identity_tools.addLayout(self._build_photo_panel())
+        identity_tools.addLayout(self._build_documents_panel(), 1)
+        right_layout.addLayout(identity_tools)
+
         events_title = QLabel(i18n.t("journal.events_title"))
         events_title.setObjectName("sectionTitle")
         right_layout.addWidget(events_title)
@@ -156,6 +167,74 @@ class JournalPage(QWidget):
 
         self._update_buttons()
 
+    # ------------------------------------------------------------- identity
+
+    def _build_photo_panel(self) -> QVBoxLayout:
+        panel = QVBoxLayout()
+        panel.setSpacing(6)
+
+        title = QLabel(i18n.t("journal.photo.title"))
+        title.setObjectName("sectionTitle")
+        panel.addWidget(title)
+
+        self.photo = QLabel(i18n.t("journal.photo.none"))
+        self.photo.setObjectName("machinePhoto")
+        self.photo.setFixedSize(200, 150)
+        self.photo.setAlignment(Qt.AlignCenter)
+        self.photo.setWordWrap(True)
+        panel.addWidget(self.photo)
+
+        self.photo_add = QPushButton(i18n.t("journal.photo.add"))
+        self.photo_add.clicked.connect(self.add_photo)
+        panel.addWidget(self.photo_add)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(4)
+        self.photo_open = QPushButton(i18n.t("journal.photo.open"))
+        self.photo_open.clicked.connect(self.open_photo)
+        self.photo_remove = QPushButton(i18n.t("journal.photo.remove"))
+        self.photo_remove.clicked.connect(self.remove_photo)
+        buttons.addWidget(self.photo_open)
+        buttons.addWidget(self.photo_remove)
+        panel.addLayout(buttons)
+        panel.addStretch(1)
+        return panel
+
+    def _build_documents_panel(self) -> QVBoxLayout:
+        panel = QVBoxLayout()
+        panel.setSpacing(6)
+
+        title = QLabel(i18n.t("journal.docs.title"))
+        title.setObjectName("sectionTitle")
+        panel.addWidget(title)
+
+        self.docs_list = QListWidget()
+        self.docs_list.setObjectName("journalDocuments")
+        self.docs_list.setMaximumHeight(138)
+        self.docs_list.itemDoubleClicked.connect(self._open_document_item)
+        self.docs_list.currentItemChanged.connect(lambda *_: self._update_document_buttons())
+        panel.addWidget(self.docs_list, 1)
+
+        self.docs_hint = QLabel(i18n.t("journal.docs.none"))
+        self.docs_hint.setObjectName("pageSubtitle")
+        self.docs_hint.setWordWrap(True)
+        panel.addWidget(self.docs_hint)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(4)
+        self.docs_add = QPushButton(i18n.t("journal.docs.add"))
+        self.docs_add.clicked.connect(self.add_document)
+        self.docs_open = QPushButton(i18n.t("journal.docs.open"))
+        self.docs_open.clicked.connect(self.open_document)
+        self.docs_remove = QPushButton(i18n.t("journal.docs.remove"))
+        self.docs_remove.clicked.connect(self.remove_document)
+        buttons.addWidget(self.docs_add)
+        buttons.addWidget(self.docs_open)
+        buttons.addWidget(self.docs_remove)
+        buttons.addStretch(1)
+        panel.addLayout(buttons)
+        return panel
+
     # ---------------------------------------------------------------- state
 
     def _journal(self):
@@ -187,6 +266,7 @@ class JournalPage(QWidget):
             self._current_reference = ""
             self.table.setRowCount(0)
             self.details.setText(i18n.t("journal.select_machine"))
+            self._clear_identity()
         self._update_buttons()
 
     def _describe_machine(self, record: PrinterRecord) -> str:
@@ -206,6 +286,11 @@ class JournalPage(QWidget):
         self.report_button.setEnabled(has_selection)
         self.csv_button.setEnabled(has_selection)
         self.json_button.setEnabled(has_selection)
+        self.photo_add.setEnabled(has_selection)
+        self.photo_open.setEnabled(self._photo_path is not None)
+        self.photo_remove.setEnabled(self._photo_path is not None)
+        self.docs_add.setEnabled(has_selection)
+        self._update_document_buttons()
 
     def _on_machine_changed(self, current: QListWidgetItem | None, _previous) -> None:
         reference = "" if current is None else str(current.data(Qt.UserRole) or "")
@@ -214,12 +299,16 @@ class JournalPage(QWidget):
         if journal is None or not reference:
             self.table.setRowCount(0)
             self.details.setText(i18n.t("journal.select_machine"))
+            self._clear_identity()
             self._update_buttons()
             return
 
         record = journal.record_for(reference)
         entries = journal.entries(reference)
+        self._current_record = record
         self._populate_details(record, entries)
+        self._populate_photo(reference)
+        self._populate_documents(record)
         self._populate_events(entries)
         self._update_buttons()
 
@@ -244,6 +333,118 @@ class JournalPage(QWidget):
         ]
         self.details.setText("<br>".join(lines))
 
+    def _clear_identity(self) -> None:
+        self._current_record = None
+        self._photo_path = None
+        self.photo.clear()
+        self.photo.setText(i18n.t("journal.photo.none"))
+        self.photo_add.setText(i18n.t("journal.photo.add"))
+        self.docs_list.blockSignals(True)
+        self.docs_list.clear()
+        self.docs_list.blockSignals(False)
+        self.docs_hint.setText(i18n.t("journal.docs.none"))
+        self.docs_hint.setVisible(True)
+        self._update_document_buttons()
+
+    def _populate_photo(self, reference: str) -> None:
+        journal = self._journal()
+        path = journal.photo_file(reference) if journal is not None else None
+        self._photo_path = path
+        if path is None:
+            self.photo.clear()
+            self.photo.setText(i18n.t("journal.photo.none"))
+            self.photo_add.setText(i18n.t("journal.photo.add"))
+            return
+
+        pixmap = QPixmap(str(path))
+        if pixmap.isNull():
+            self.photo.clear()
+            self.photo.setText(i18n.t("journal.photo.unreadable"))
+            self.photo_add.setText(i18n.t("journal.photo.replace"))
+            return
+
+        self.photo.setPixmap(
+            pixmap.scaled(
+                self.photo.size(),
+                Qt.KeepAspectRatio,
+                Qt.SmoothTransformation,
+            )
+        )
+        self.photo.setToolTip(str(path))
+        self.photo_add.setText(i18n.t("journal.photo.replace"))
+
+    def _populate_documents(self, record: PrinterRecord | None) -> None:
+        self.docs_list.blockSignals(True)
+        self.docs_list.clear()
+        try:
+            if record is None:
+                return
+            language = i18n.current_language()
+            brand = self._brand_of(record)
+            for document in official_documents(
+                brand=brand,
+                model=record.model or record.manifest_id,
+                manifest_id=record.manifest_id,
+            ):
+                item = QListWidgetItem(
+                    i18n.t(
+                        "journal.docs.official_item",
+                        title=document.localized(language),
+                    )
+                )
+                item.setData(Qt.UserRole, ["official", document.url])
+                item.setToolTip(document.url)
+                self.docs_list.addItem(item)
+
+            for path in self._documents.list(record.reference):
+                item = QListWidgetItem(i18n.t("journal.docs.local_item", name=path.name))
+                item.setData(Qt.UserRole, ["local", str(path)])
+                item.setToolTip(str(path))
+                self.docs_list.addItem(item)
+        finally:
+            self.docs_list.blockSignals(False)
+        self.docs_hint.setVisible(self.docs_list.count() == 0)
+        self._update_document_buttons()
+
+    @staticmethod
+    def _brand_of(record: PrinterRecord) -> str:
+        if "." in record.manifest_id:
+            return record.manifest_id.split(".", 1)[0].strip().lower()
+        model = (record.model or "").lower()
+        for brand in ("epson", "lexmark", "canon", "kyocera", "ricoh", "brother", "hp"):
+            if brand in model:
+                return brand
+        return ""
+
+    def _document_target(self, item: QListWidgetItem | None = None) -> tuple[str, str] | None:
+        item = item or self.docs_list.currentItem()
+        if item is None:
+            return None
+        data = item.data(Qt.UserRole)
+        if isinstance(data, (list, tuple)) and len(data) == 2:
+            return str(data[0]), str(data[1])
+        return None
+
+    def _update_document_buttons(self) -> None:
+        target = self._document_target()
+        self.docs_open.setEnabled(target is not None)
+        self.docs_remove.setEnabled(target is not None and target[0] == "local")
+        self.docs_add.setEnabled(bool(self._current_reference))
+
+    def _open_document_item(self, item: QListWidgetItem) -> None:
+        target = self._document_target(item)
+        if target is None:
+            return
+        kind, value = target
+        if kind == "official":
+            QDesktopServices.openUrl(QUrl(value))
+            return
+        path = Path(value)
+        if not path.is_file():
+            self._show_status(i18n.t("journal.docs.missing", path=str(path)))
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
     def _populate_events(self, entries: list[JournalEntry]) -> None:
         self.table.setRowCount(0)
         for entry in reversed(entries):
@@ -263,6 +464,104 @@ class JournalPage(QWidget):
     def _show_status(self, text: str) -> None:
         self.status.setText(text)
         self.status.setVisible(bool(text))
+
+    # ----------------------------------------------------------------- photo
+
+    def add_photo(self) -> None:
+        reference = self._selected_reference()
+        journal = self._journal()
+        if journal is None or not reference:
+            self._show_status(i18n.t("journal.no_selection"))
+            return
+        path, _filter = QFileDialog.getOpenFileName(
+            self,
+            i18n.t("journal.photo.choose"),
+            str(Path.home()),
+            i18n.t("journal.photo.filter"),
+        )
+        if not path:
+            return
+        source = Path(path)
+        if QPixmap(str(source)).isNull():
+            self._show_status(i18n.t("journal.photo.invalid"))
+            return
+        try:
+            destination = journal.set_photo(reference, source)
+        except (OSError, ValueError, KeyError) as exc:
+            self._show_status(i18n.t("journal.photo.failed", error=str(exc)))
+            return
+        self.refresh()
+        self._show_status(i18n.t("journal.photo.saved", path=str(destination)))
+
+    def open_photo(self) -> None:
+        if self._photo_path is None or not self._photo_path.is_file():
+            self._show_status(i18n.t("journal.photo.none"))
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._photo_path)))
+
+    def remove_photo(self) -> None:
+        reference = self._selected_reference()
+        journal = self._journal()
+        if journal is None or not reference or self._photo_path is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            i18n.t("journal.photo.confirm_title"),
+            i18n.t("journal.photo.confirm_body"),
+        )
+        if answer != QMessageBox.Yes:
+            return
+        journal.clear_photo(reference)
+        self.refresh()
+        self._show_status(i18n.t("journal.photo.removed"))
+
+    # ----------------------------------------------------------- documentation
+
+    def add_document(self) -> None:
+        reference = self._selected_reference()
+        if not reference:
+            self._show_status(i18n.t("journal.no_selection"))
+            return
+        path, _filter = QFileDialog.getOpenFileName(
+            self,
+            i18n.t("journal.docs.choose"),
+            str(Path.home()),
+            i18n.t("journal.docs.filter"),
+        )
+        if not path:
+            return
+        try:
+            destination = self._documents.add(reference, Path(path))
+        except (OSError, ValueError) as exc:
+            self._show_status(i18n.t("journal.docs.failed", error=str(exc)))
+            return
+        self._populate_documents(self._current_record)
+        self._show_status(i18n.t("journal.docs.saved", path=str(destination)))
+
+    def open_document(self) -> None:
+        self._open_document_item(self.docs_list.currentItem())
+
+    def remove_document(self) -> None:
+        reference = self._selected_reference()
+        target = self._document_target()
+        if not reference or target is None or target[0] != "local":
+            return
+        answer = QMessageBox.question(
+            self,
+            i18n.t("journal.docs.confirm_title"),
+            i18n.t("journal.docs.confirm_body"),
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            self._documents.remove(reference, Path(target[1]))
+        except (OSError, ValueError) as exc:
+            self._show_status(i18n.t("journal.docs.failed", error=str(exc)))
+            return
+        self._populate_documents(self._current_record)
+        self._show_status(i18n.t("journal.docs.removed"))
+
+    # ---------------------------------------------------------------- export
 
     def export_csv(self) -> None:
         self._export("csv")
@@ -309,7 +608,11 @@ class JournalPage(QWidget):
             self._show_status(i18n.t("journal.no_selection"))
             return
         entries = journal.entries(reference)
-        document = build_report_html(record, entries)
+        document = build_report_html(
+            record,
+            entries,
+            photo_path=journal.photo_file(reference),
+        )
         destination = reports_dir() / report_filename(record)
         try:
             destination.write_text(document, encoding="utf-8")

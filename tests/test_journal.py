@@ -89,6 +89,51 @@ def test_entries_are_kept_in_chronological_order(tmp_path) -> None:
     ]
 
 
+def test_a_machine_photo_is_copied_replaced_and_removed(tmp_path) -> None:
+    journal = PrinterJournal(tmp_path / "journal")
+    journal.record(
+        kind="connect",
+        summary="first",
+        manifest_id="epson.xp-700",
+        model="XP-700",
+        device_key="tcp:192.0.2.9",
+    )
+    reference = journal.machines()[0].reference
+
+    first = tmp_path / "first.png"
+    first.write_bytes(b"\x89PNG\r\n\x1a\nold")
+    first_copy = journal.set_photo(reference, first)
+
+    assert first_copy.is_file()
+    assert journal.photo_file(reference) == first_copy
+    assert journal.record_for(reference).photo == first_copy.name
+
+    second = tmp_path / "second.jpg"
+    second.write_bytes(b"\xff\xd8\xffsecond")
+    second_copy = journal.set_photo(reference, second)
+
+    assert second_copy.is_file()
+    assert not first_copy.exists(), "the replaced photo was left behind"
+    assert journal.photo_file(reference) == second_copy
+
+    journal.clear_photo(reference)
+    assert journal.photo_file(reference) is None
+    assert not second_copy.exists()
+
+
+def test_a_photo_rejects_an_unsupported_format(tmp_path) -> None:
+    import pytest
+
+    journal = PrinterJournal(tmp_path / "journal")
+    journal.record(kind="connect", summary="first", model="XP-700", device_key="usb:1")
+    reference = journal.machines()[0].reference
+    source = tmp_path / "payload.exe"
+    source.write_bytes(b"MZ")
+
+    with pytest.raises(ValueError, match="unsupported image format"):
+        journal.set_photo(reference, source)
+
+
 def test_export_writes_json_and_csv(tmp_path) -> None:
     journal = PrinterJournal(tmp_path / "journal")
     journal.record(

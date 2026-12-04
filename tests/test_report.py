@@ -91,6 +91,31 @@ def test_the_report_says_when_there_is_no_firmware_update() -> None:
     assert "Aucun événement" in document
 
 
+def test_the_report_embeds_the_photo_and_names_the_author(tmp_path) -> None:
+    previous = i18n.current_language()
+    i18n.set_language("fr")
+    try:
+        record = PrinterRecord(reference="XP-700-SN1", model="XP-700")
+        photo = tmp_path / "machine.png"
+        photo.write_bytes(b"\x89PNG\r\n\x1a\nphoto")
+
+        document = build_report_html(record, [], photo_path=photo)
+    finally:
+        i18n.set_language(previous)
+
+    assert "data:image/png;base64," in document
+    assert "Photo de la machine" in document
+    assert "Cottrez" in html.unescape(document)
+
+
+def test_a_missing_photo_does_not_break_the_report(tmp_path) -> None:
+    record = PrinterRecord(reference="ref", model="XP-700")
+
+    document = build_report_html(record, [], photo_path=tmp_path / "missing.png")
+
+    assert "data:image" not in document
+
+
 def test_the_report_filename_is_dated_and_safe() -> None:
     record = PrinterRecord(reference="ET-2750/SN 123")
 

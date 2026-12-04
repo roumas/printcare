@@ -637,6 +637,58 @@ def test_the_journal_page_lists_machines_and_events(window, tmp_path) -> None:
     assert page.report_button.isEnabled()
 
 
+def test_the_journal_page_attaches_a_photo_and_documents(window, tmp_path, monkeypatch) -> None:
+    from PySide6.QtGui import QColor, QPixmap
+    from PySide6.QtWidgets import QFileDialog
+
+    from prnreset.core.documentation import MachineDocuments
+    from prnreset.core.journal import PrinterJournal
+
+    journal = PrinterJournal(tmp_path / "journal")
+    journal.record(
+        kind="connect",
+        summary="Connexion",
+        manifest_id="epson.et-2750",
+        model="ET-2750",
+        serial="SN123",
+        device_key="usb:1",
+    )
+    window.journal = journal
+
+    page = window.journal_page
+    page._documents = MachineDocuments(tmp_path / "documents")
+    page.refresh()
+
+    photo = tmp_path / "machine.png"
+    pixmap = QPixmap(16, 16)
+    pixmap.fill(QColor("#2563eb"))
+    assert pixmap.save(str(photo), "PNG")
+
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileName",
+        lambda *args, **kwargs: (str(photo), ""),
+    )
+    page.add_photo()
+
+    assert page._photo_path is not None
+    assert page.photo.pixmap() is not None
+    assert not page.photo.pixmap().isNull()
+
+    document = tmp_path / "manual.pdf"
+    document.write_bytes(b"%PDF-1.4\nmanual")
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileName",
+        lambda *args, **kwargs: (str(document), ""),
+    )
+    page.add_document()
+
+    labels = [page.docs_list.item(row).text() for row in range(page.docs_list.count())]
+    assert any("manual.pdf" in label for label in labels)
+    assert any("ET-2750" in label for label in labels)
+
+
 def test_the_cartridge_toggle_hides_ink_and_is_persisted(window, monkeypatch) -> None:
     from types import SimpleNamespace
 

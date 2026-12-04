@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 
 from prnreset.core import i18n
 from prnreset.core.audit import AuditLog
+from prnreset.core.branding import AUTHOR
 from prnreset.core.journal import PrinterJournal
 from prnreset.core.manifest import Registry, build_registry
 from prnreset.core.preferences import Preferences, load_preferences, save_preferences
@@ -239,6 +240,10 @@ class MainWindow(QMainWindow):
         version.setObjectName("brandSubtitle")
         layout.addWidget(version)
 
+        author = QLabel(i18n.t("app.author", author=AUTHOR))
+        author.setObjectName("brandSubtitle")
+        layout.addWidget(author)
+
         return sidebar
 
     def _fit_nav_height(self) -> None:
@@ -281,6 +286,7 @@ class MainWindow(QMainWindow):
             i18n.t(
                 "about.text",
                 version=__import__("prnreset.version", fromlist=["__version__"]).__version__,
+                author=AUTHOR,
             ),
         )
 

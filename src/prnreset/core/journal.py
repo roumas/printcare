@@ -21,9 +21,11 @@ journal when it is reached over another transport.
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import json
 import re
+import shutil
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -33,6 +35,7 @@ from typing import Any
 from prnreset.core.paths import journal_dir
 
 __all__ = [
+    "PHOTO_SUFFIXES",
     "JournalEntry",
     "PrinterJournal",
     "PrinterRecord",
@@ -41,6 +44,12 @@ __all__ = [
 
 #: Version of the index file. Bumped only on an incompatible change.
 INDEX_VERSION = 1
+
+#: Image formats a Qt installation can display without extra plugins.
+PHOTO_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
+
+#: A machine photo is a document, not a RAW file: refuse anything unreasonable.
+MAX_PHOTO_BYTES = 25 * 1024 * 1024
 
 _SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -110,6 +119,8 @@ class PrinterRecord:
     first_seen: float = 0.0
     last_seen: float = 0.0
     event_count: int = 0
+    #: File name of the photo inside the journal's ``photos`` directory.
+    photo: str = ""
 
     @property
     def display_name(self) -> str:
@@ -135,6 +146,7 @@ class PrinterRecord:
             "first_seen": self.first_seen,
             "last_seen": self.last_seen,
             "event_count": self.event_count,
+            "photo": self.photo,
         }
 
     @classmethod
@@ -149,6 +161,7 @@ class PrinterRecord:
             first_seen=float(data.get("first_seen", 0.0)),
             last_seen=float(data.get("last_seen", 0.0)),
             event_count=int(data.get("event_count", 0)),
+            photo=str(data.get("photo", "")),
         )
 
 
@@ -163,6 +176,8 @@ class PrinterJournal:
         self.base_dir = base_dir or journal_dir()
         self.base_dir.mkdir(parents=True, exist_ok=True)
         self.index_path = self.base_dir / "index.json"
+        self.photos_dir = self.base_dir / "photos"
+        self.photos_dir.mkdir(parents=True, exist_ok=True)
 
     # ---------------------------------------------------------------- index
 
@@ -320,6 +335,62 @@ class PrinterJournal:
 
     def record_for(self, reference: str) -> PrinterRecord | None:
         return self._read_index().get(reference)
+
+    # ---------------------------------------------------------------- photo
+
+    def photo_file(self, reference: str) -> Path | None:
+        """Absolute path of the machine photo, or ``None`` when it is missing."""
+        record = self.record_for(reference)
+        if record is None or not record.photo:
+            return None
+        path = self.photos_dir / Path(record.photo).name
+        return path if path.is_file() else None
+
+    def set_photo(self, reference: str, source: Path) -> Path:
+        """Copy an image into the journal and remember it for this machine.
+
+        The image is copied rather than referenced so a journal stays readable
+        after the operator moves or deletes the original file. Replacing a
+        photo removes the previous copy.
+        """
+        source = Path(source)
+        suffix = source.suffix.lower()
+        if suffix not in PHOTO_SUFFIXES:
+            raise ValueError(f"unsupported image format: {suffix or '(none)'}")
+        if not source.is_file():
+            raise FileNotFoundError(str(source))
+        size = source.stat().st_size
+        if size == 0 or size > MAX_PHOTO_BYTES:
+            raise ValueError(f"image size out of range: {size} bytes")
+
+        records = self._read_index()
+        record = records.get(reference)
+        if record is None:
+            raise KeyError(reference)
+
+        target = self.photos_dir / f"{reference}{suffix}"
+        if source.resolve() != target.resolve():
+            shutil.copyfile(source, target)
+
+        previous = record.photo
+        record.photo = target.name
+        self._write_index(records)
+        if previous and previous != target.name:
+            with contextlib.suppress(OSError):
+                (self.photos_dir / Path(previous).name).unlink()
+        return target
+
+    def clear_photo(self, reference: str) -> None:
+        """Forget the photo of a machine and delete its copy."""
+        records = self._read_index()
+        record = records.get(reference)
+        if record is None or not record.photo:
+            return
+        previous = record.photo
+        record.photo = ""
+        self._write_index(records)
+        with contextlib.suppress(OSError):
+            (self.photos_dir / Path(previous).name).unlink()
 
     # --------------------------------------------------------------- export
 
