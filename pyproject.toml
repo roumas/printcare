@@ -9,7 +9,7 @@ description = "Unified maintenance-counter service for printers (inkjet waste pa
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "AGPL-3.0-only" }
-authors = [{ name = "Cottrez" }]
+authors = [{ name = "Guy Cottrez" }]
 keywords = ["printer", "maintenance", "counter", "waste-ink", "repair", "right-to-repair"]
 classifiers = [
     "Development Status :: 3 - Alpha",

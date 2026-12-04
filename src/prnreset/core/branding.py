@@ -12,4 +12,4 @@ from __future__ import annotations
 __all__ = ["AUTHOR"]
 
 #: Name displayed in the interface and at the foot of every report.
-AUTHOR = "Cottrez"
+AUTHOR = "Guy Cottrez"

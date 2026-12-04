@@ -105,7 +105,7 @@ def test_the_report_embeds_the_photo_and_names_the_author(tmp_path) -> None:
 
     assert "data:image/png;base64," in document
     assert "Photo de la machine" in document
-    assert "Cottrez" in html.unescape(document)
+    assert "Guy Cottrez" in html.unescape(document)
 
 
 def test_a_missing_photo_does_not_break_the_report(tmp_path) -> None:
