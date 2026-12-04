@@ -53,7 +53,7 @@ def no_real_scan(monkeypatch):
 
 
 def test_window_builds(window) -> None:
-    assert window.stack.count() == 6
+    assert window.stack.count() == 9
 
 
 def test_every_page_loads(window) -> None:
@@ -403,10 +403,13 @@ def test_the_banner_cannot_arm_without_a_printer(window) -> None:
     assert window.policy.dry_run is True
 
 
-def test_the_banner_arms_live_mode_for_the_selected_printer(window) -> None:
+def test_the_banner_arms_live_mode_for_the_selected_printer(window, monkeypatch) -> None:
     key = "snmp:192.168.0.40:161"
     window.current_device_key = key
     window.safety_banner.refresh()
+
+    # Arming asks for its own confirmation; the dialog is answered yes here.
+    monkeypatch.setattr(window, "_confirm_arm", lambda: True)
 
     assert window.safety_banner.toggle_button.isEnabled()
     window.safety_banner.toggle_button.click()
@@ -415,12 +418,25 @@ def test_the_banner_arms_live_mode_for_the_selected_printer(window) -> None:
     assert window.policy.is_armed_for(key)
     assert window.safety_banner.state_label.text() == i18n.t("banner.live", device=key)
     assert window.read_page.plan_hint.text() == i18n.t("read.plan.hint_live")
+    assert window.live_page.state_label.text() == i18n.t("live.state_live", device=key)
 
     # The same button disarms it again.
     window.safety_banner.toggle_button.click()
     assert window.policy.dry_run is True
     assert window.safety_banner.state_label.text() == i18n.t("banner.dry_run")
     assert window.read_page.plan_hint.text() == i18n.t("read.plan.hint_dry")
+
+
+def test_the_banner_does_not_arm_when_the_confirmation_is_declined(window, monkeypatch) -> None:
+    key = "snmp:192.168.0.40:161"
+    window.current_device_key = key
+    window.safety_banner.refresh()
+    monkeypatch.setattr(window, "_confirm_arm", lambda: False)
+
+    window.safety_banner.toggle_button.click()
+
+    assert window.policy.dry_run is True
+    assert window.safety_banner.state_label.text() == i18n.t("banner.dry_run")
 
 
 def test_backup_page_handles_an_empty_directory(window, tmp_path, monkeypatch) -> None:
@@ -430,3 +446,158 @@ def test_backup_page_handles_an_empty_directory(window, tmp_path, monkeypatch) -
     monkeypatch.setattr("prnreset.ui.pages.backups_page.backups_dir", lambda: tmp_path)
     window.backups_page.refresh()
     assert window.backups_page.table.rowCount() == 0
+
+
+# ---------------------------------------------------------- new workflow pages
+
+
+def test_page_keys_match_the_stack(window) -> None:
+    from prnreset.ui.main_window import PAGE_KEYS
+
+    assert len(PAGE_KEYS) == window.stack.count()
+    window.set_page_by_key("troubleshoot")
+    assert window.stack.currentIndex() == PAGE_KEYS.index("troubleshoot")
+    window.set_page_by_key("live")
+    assert window.stack.currentIndex() == PAGE_KEYS.index("live")
+
+
+def test_the_read_page_shows_ink_levels_and_usage(window) -> None:
+    from types import SimpleNamespace
+
+    from prnreset.core.driver import get_driver
+    from prnreset.core.epson_status import InkLevel
+    from prnreset.core.epson_usage import UsageReading
+    from prnreset.core.plan import MaintenancePlan
+    from prnreset.core.safety import SafetyPolicy
+
+    manifest = window.registry.require("epson.et-2750")
+
+    class Session:
+        def __init__(self) -> None:
+            self.manifest = manifest
+            self.driver = get_driver(manifest)
+            self.policy = SafetyPolicy()
+            self.device = SimpleNamespace(description="Epson XP-700")
+
+        def refresh_counters(self):
+            return []
+
+        def maintenance_plan(self):
+            return MaintenancePlan(model="Epson XP-700")
+
+        def ink_levels(self):
+            return [
+                InkLevel(0x01, 0x00, 84, "black"),
+                InkLevel(0x03, 0x00, 7, "cyan"),
+            ]
+
+        def usage_readings(self):
+            return [UsageReading("print_passes", 57_052, "passes")]
+
+    page = window.read_page
+    page.set_session(Session())
+
+    assert not page.ink_host.isHidden()
+    assert page.ink_layout.count() == 2
+    assert not page.usage_table.isHidden()
+    assert page.usage_table.table.rowCount() == 1
+    assert page.usage_table.table.item(0, 1).text() == "57\u202f052"
+
+
+def test_the_troubleshoot_page_explains_a_reported_fault(window) -> None:
+    from types import SimpleNamespace
+
+    from prnreset.core.faults import Fault, FaultReport
+
+    fault = Fault(
+        key="generic.jam",
+        code="40021",
+        title={"fr": "Bourrage papier", "en": "Paper jam"},
+        cause={"fr": "Une feuille est coincée.", "en": "A sheet is stuck."},
+        solutions=({"fr": "Retirez la feuille.", "en": "Remove the sheet."},),
+        severity="caution",
+        source="PJL",
+    )
+
+    class Session:
+        device = SimpleNamespace(description="Lexmark CX510de")
+
+        def fault_report(self):
+            return FaultReport(
+                device="Lexmark CX510de",
+                model="CX510de",
+                brand="lexmark",
+                faults=[fault],
+                status_fields={"pjl.code": "40021"},
+            )
+
+    page = window.troubleshoot_page
+    page.set_session(Session())
+
+    assert page.faults_layout.count() == 1
+    assert not page.status_table.isHidden()
+    assert page.status_table.rowCount() == 1
+
+
+def test_the_troubleshoot_page_explains_an_empty_session(window) -> None:
+    page = window.troubleshoot_page
+    page.set_session(None)
+
+    assert not page.run_button.isEnabled()
+    assert page.faults_layout.count() == 1
+    assert page.status_table.isHidden()
+
+
+def test_the_firmware_page_shows_the_installed_version(window) -> None:
+    from types import SimpleNamespace
+
+    from prnreset.core.firmware import OFFICIAL_SOURCES, FirmwareInfo
+
+    class Session:
+        device = SimpleNamespace(description="Epson XP-700")
+
+        def firmware_info(self):
+            return FirmwareInfo(
+                brand="epson",
+                model="XP-700",
+                current="RF11I5",
+                source="EPSON-CTRL vi",
+                official_url=OFFICIAL_SOURCES["epson"],
+            )
+
+    page = window.firmware_page
+    page.set_session(Session())
+
+    assert page.version_label.text() == "RF11I5"
+    assert "epson.fr" in page.official_link.text()
+
+
+def test_the_firmware_page_verifies_a_downloaded_file(window, tmp_path) -> None:
+    import hashlib
+
+    image = tmp_path / "firmware.bin"
+    image.write_bytes(b"firmware image")
+    expected = hashlib.sha256(b"firmware image").hexdigest()
+
+    page = window.firmware_page
+    page._file_path = str(image)
+    page.expected_input.setText(expected)
+    page.verify_selected()
+
+    assert not page.result.isHidden()
+    assert expected in page.result.text()
+
+
+def test_the_live_mode_page_follows_the_safety_policy(window) -> None:
+    page = window.live_page
+    page.refresh()
+    assert page.state_label.text() == i18n.t("live.state_dry")
+
+    key = "snmp:192.168.0.40:161"
+    window.policy.arm(key)
+    page.refresh()
+    assert page.state_label.text() == i18n.t("live.state_live", device=key)
+
+    window.policy.disarm()
+    page.refresh()
+    assert page.state_label.text() == i18n.t("live.state_dry")

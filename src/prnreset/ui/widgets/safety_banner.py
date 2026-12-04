@@ -89,6 +89,11 @@ class SafetyBanner(QFrame):
             if not device_key:
                 self.state_label.setText(i18n.t("banner.no_device"))
                 return
+            # Arming is the switch that allows real writes: it gets its own
+            # confirmation, separate from the per-write policy dialog.
+            confirm = getattr(self._window, "_confirm_arm", None)
+            if callable(confirm) and not confirm():
+                return
             self.policy.arm(device_key)
         else:
             self.policy.disarm()

@@ -1,0 +1,454 @@
+{
+  "epson.err.0x00": {
+    "title": { "fr": "Erreur fatale", "en": "Fatal error" },
+    "cause": {
+      "fr": "L'imprimante signale une erreur interne qu'elle ne sait pas nommer. Elle peut venir d'un capteur, du mécanisme d'entraînement ou de l'alimentation.",
+      "en": "The printer reports an internal error it cannot name. It may come from a sensor, the paper transport or the power supply."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Notez le code affiché et consultez le manuel du modèle : certains codes fatals imposent un retour atelier.", "en": "Note the displayed code and check the model manual: some fatal codes require a repair centre." }
+    ],
+    "severity": "danger"
+  },
+  "epson.err.0x01": {
+    "title": { "fr": "Autre interface sélectionnée", "en": "Another interface is selected" },
+    "cause": {
+      "fr": "L'imprimante attend les données sur une autre interface que celle utilisée (USB alors que le réseau est sélectionné, par exemple).",
+      "en": "The printer is waiting for data on an interface other than the one in use (USB while the network is selected, for example)."
+    },
+    "solutions": [
+      { "fr": "Débranchez le câble USB si vous imprimez par le réseau, ou l'inverse.", "en": "Unplug the USB cable if you print over the network, or the other way round." },
+      { "fr": "Redémarrez l'imprimante après avoir changé d'interface.", "en": "Restart the printer after changing the interface." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x02": {
+    "title": { "fr": "Capot ouvert", "en": "Cover open" },
+    "cause": {
+      "fr": "Un capot ou une trappe est ouvert, ou le capteur de fermeture ne détecte pas la fermeture.",
+      "en": "A cover or door is open, or its sensor does not detect that it is closed."
+    },
+    "solutions": [
+      { "fr": "Refermez fermement le capot avant, le capot scanner et la trappe arrière.", "en": "Close the front cover, the scanner cover and the rear door firmly." },
+      { "fr": "Vérifiez qu'aucun morceau de papier ne bloque la fermeture.", "en": "Check that no scrap of paper is blocking the closure." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x04": {
+    "title": { "fr": "Bourrage papier", "en": "Paper jam" },
+    "cause": {
+      "fr": "Une feuille est coincée dans le chemin papier, souvent derrière la tête d'impression ou dans le chargeur.",
+      "en": "A sheet is stuck in the paper path, often behind the printhead or in the feeder."
+    },
+    "solutions": [
+      { "fr": "Ouvrez le capot et retirez le papier coincé dans le sens de la sortie, sans forcer.", "en": "Open the cover and pull the jammed paper in the output direction, without forcing." },
+      { "fr": "Vérifiez l'arrière de l'appareil et le bac d'alimentation.", "en": "Check the back of the device and the paper tray." },
+      { "fr": "Relancez une impression après avoir refermé tous les capots.", "en": "Restart a print job after closing every cover." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x05": {
+    "title": { "fr": "Encre épuisée", "en": "Ink out" },
+    "cause": {
+      "fr": "Une cartouche est vide, ou l'imprimante ne la reconnaît plus.",
+      "en": "A cartridge is empty, or the printer no longer recognises it."
+    },
+    "solutions": [
+      { "fr": "Remplacez la cartouche signalée par une cartouche du bon modèle.", "en": "Replace the reported cartridge with one of the correct model." },
+      { "fr": "Vérifiez que le film de protection a été retiré et que la cartouche est bien encliquetée.", "en": "Check that the protective film has been removed and the cartridge is properly seated." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x06": {
+    "title": { "fr": "Papier absent", "en": "Paper out" },
+    "cause": {
+      "fr": "Le bac ne contient plus de feuille, ou la feuille n'est pas détectée.",
+      "en": "The tray is empty, or the sheet is not detected."
+    },
+    "solutions": [
+      { "fr": "Rechargez le bac et alignez les butées sur le format utilisé.", "en": "Reload the tray and align the guides with the paper size." },
+      { "fr": "Déramez les feuilles si elles sont collées entre elles.", "en": "Fan the sheets if they are stuck together." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x0c": {
+    "title": { "fr": "Format, type ou chemin papier incorrect", "en": "Paper size, type or path mismatch" },
+    "cause": {
+      "fr": "Le format ou le type de papier chargé ne correspond pas à ce que le pilote demande, ou le chemin papier sélectionné est indisponible.",
+      "en": "The loaded paper size or type does not match the driver request, or the selected paper path is unavailable."
+    },
+    "solutions": [
+      { "fr": "Alignez les butées du bac sur le format chargé.", "en": "Align the tray guides with the loaded paper size." },
+      { "fr": "Sélectionnez le bon bac et le bon type de papier dans le pilote.", "en": "Select the correct tray and paper type in the driver." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x10": {
+    "title": { "fr": "Débordement d'encre usagée", "en": "Waste ink overflow" },
+    "cause": {
+      "fr": "Le compteur d'encre usagée a atteint sa limite : le tampon ou le bac d'encre usagée est saturé. L'imprimante refuse d'imprimer pour éviter que l'encre ne coule dans le mécanisme.",
+      "en": "The waste-ink counter has reached its limit: the waste pad or tank is saturated. The printer refuses to print to keep ink from leaking into the mechanism."
+    },
+    "solutions": [
+      { "fr": "Remplacez physiquement le tampon ou le bac d'encre usagée avant toute réinitialisation.", "en": "Physically replace the waste pad or tank before any reset." },
+      { "fr": "Utilisez l'onglet Compteurs pour lire la mémoire, puis réinitialisez avec le mode réel armé et la case de remplacement cochée.", "en": "Use the Counters tab to read the memory, then reset with live mode armed and the replacement box ticked." },
+      { "fr": "Déposez le tampon usagé en déchetterie : l'encre de nettoyage est un déchet à part.", "en": "Take the used pad to a recycling centre: cleaning ink is separate waste." }
+    ],
+    "severity": "danger"
+  },
+  "epson.err.0x11": {
+    "title": { "fr": "Position d'arrachage", "en": "Tear-off position" },
+    "cause": {
+      "fr": "L'imprimante attend que le papier revienne de la position d'arrachage.",
+      "en": "The printer is waiting for the paper to return from the tear-off position."
+    },
+    "solutions": [
+      { "fr": "Retirez le papier imprimé puis appuyez sur la touche de reprise.", "en": "Remove the printed paper then press the resume button." }
+    ],
+    "severity": "info"
+  },
+  "epson.err.0x12": {
+    "title": { "fr": "Double alimentation", "en": "Double feed" },
+    "cause": {
+      "fr": "Deux feuilles ont été entraînées en même temps dans le chargeur.",
+      "en": "Two sheets were pulled at once by the feeder."
+    },
+    "solutions": [
+      { "fr": "Retirez les feuilles coincées et déramez le papier.", "en": "Remove the jammed sheets and fan the paper." },
+      { "fr": "Réduisez la pile dans le bac.", "en": "Reduce the stack height in the tray." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x1a": {
+    "title": { "fr": "Capot des cartouches ouvert", "en": "Cartridge cover open" },
+    "cause": {
+      "fr": "Le capot qui protège les cartouches est ouvert.",
+      "en": "The cover that protects the cartridges is open."
+    },
+    "solutions": [
+      { "fr": "Refermez le capot des cartouches jusqu'au clic.", "en": "Close the cartridge cover until it clicks." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x22": {
+    "title": { "fr": "Cartouche de maintenance absente", "en": "Maintenance cartridge missing" },
+    "cause": {
+      "fr": "Le bac ou la cartouche de maintenance n'est pas installé, ou n'est pas reconnu.",
+      "en": "The maintenance tank or cartridge is not installed, or is not recognised."
+    },
+    "solutions": [
+      { "fr": "Réinstallez la cartouche de maintenance jusqu'au clic.", "en": "Reinstall the maintenance cartridge until it clicks." },
+      { "fr": "Vérifiez que la puce de la cartouche est propre et sèche.", "en": "Check that the cartridge chip is clean and dry." }
+    ],
+    "severity": "danger"
+  },
+  "epson.err.0x25": {
+    "title": { "fr": "Capot arrière ouvert", "en": "Rear cover open" },
+    "cause": {
+      "fr": "La trappe arrière est ouverte ou mal fermée.",
+      "en": "The rear door is open or not properly closed."
+    },
+    "solutions": [
+      { "fr": "Refermez la trappe arrière fermement.", "en": "Close the rear door firmly." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x29": {
+    "title": { "fr": "Bac CD-R sorti", "en": "CD-R tray out" },
+    "cause": {
+      "fr": "Le bac CD-R est sorti alors que l'imprimante attend un autre support.",
+      "en": "The CD-R tray is out while the printer expects another medium."
+    },
+    "solutions": [
+      { "fr": "Retirez le bac CD-R ou remettez-le en place selon le travail en cours.", "en": "Remove the CD-R tray or put it back, depending on the current job." }
+    ],
+    "severity": "info"
+  },
+  "epson.err.0x2b": {
+    "title": { "fr": "Capot du bac ouvert", "en": "Tray cover open" },
+    "cause": {
+      "fr": "Le capot du bac à papier est ouvert.",
+      "en": "The paper tray cover is open."
+    },
+    "solutions": [
+      { "fr": "Refermez le capot du bac.", "en": "Close the tray cover." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x2c": {
+    "title": { "fr": "Débordement de cartouche", "en": "Ink cartridge overflow" },
+    "cause": {
+      "fr": "Le compteur interne d'une cartouche signale un débordement ou une saturation.",
+      "en": "A cartridge's internal counter reports an overflow or saturation."
+    },
+    "solutions": [
+      { "fr": "Remplacez la cartouche concernée.", "en": "Replace the affected cartridge." },
+      { "fr": "Si le message persiste, notez-le et contactez le support du fabricant.", "en": "If the message persists, note it and contact the manufacturer support." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x37": {
+    "title": { "fr": "Capot scanner ou avant ouvert", "en": "Scanner or front cover open" },
+    "cause": {
+      "fr": "Le capot du scanner ou le capot avant n'est pas fermé.",
+      "en": "The scanner cover or the front cover is not closed."
+    },
+    "solutions": [
+      { "fr": "Refermez le capot concerné.", "en": "Close the cover concerned." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x41": {
+    "title": { "fr": "Maintenance requise", "en": "Maintenance required" },
+    "cause": {
+      "fr": "L'imprimante demande une opération de maintenance : nettoyage, remplacement d'un consommable ou réinitialisation d'un compteur.",
+      "en": "The printer requests a maintenance operation: cleaning, consumable replacement or counter reset."
+    },
+    "solutions": [
+      { "fr": "Lancez un nettoyage des têtes depuis l'utilitaire du fabricant.", "en": "Run a printhead cleaning from the manufacturer utility." },
+      { "fr": "Vérifiez l'état des cartouches et du bac de maintenance dans l'onglet Compteurs.", "en": "Check the cartridges and the maintenance tank on the Counters tab." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x47": {
+    "title": { "fr": "Impression désactivée", "en": "Printing disabled" },
+    "cause": {
+      "fr": "L'imprimante a désactivé l'impression à la suite d'une erreur non résolue, souvent un débordement ou un défaut mécanique.",
+      "en": "The printer disabled printing after an unresolved error, often an overflow or a mechanical fault."
+    },
+    "solutions": [
+      { "fr": "Corrigez d'abord l'erreur d'origine affichée sur l'écran de l'imprimante.", "en": "First fix the original error shown on the printer display." },
+      { "fr": "Redémarrez l'imprimante après correction.", "en": "Restart the printer after fixing it." }
+    ],
+    "severity": "danger"
+  },
+  "epson.err.0x4a": {
+    "title": { "fr": "Bac de maintenance presque plein", "en": "Maintenance tank nearly full" },
+    "cause": {
+      "fr": "Le bac de maintenance approche de sa limite. L'impression reste possible mais la marge se réduit.",
+      "en": "The maintenance tank is approaching its limit. Printing is still possible but the margin is shrinking."
+    },
+    "solutions": [
+      { "fr": "Prévoyez le remplacement du bac de maintenance.", "en": "Plan the replacement of the maintenance tank." },
+      { "fr": "Ne réinitialisez le compteur qu'après le remplacement physique.", "en": "Only reset the counter after the physical replacement." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.0x4b": {
+    "title": { "fr": "Pilote incompatible", "en": "Driver mismatch" },
+    "cause": {
+      "fr": "Le pilote installé ne correspond pas au modèle, ou une version de firmware a changé le protocole.",
+      "en": "The installed driver does not match the model, or a firmware version changed the protocol."
+    },
+    "solutions": [
+      { "fr": "Réinstallez le pilote officiel correspondant exactement au modèle.", "en": "Reinstall the official driver that exactly matches the model." },
+      { "fr": "Vérifiez la version de firmware dans l'onglet Firmware.", "en": "Check the firmware version on the Firmware tab." }
+    ],
+    "severity": "caution"
+  },
+  "epson.err.unknown": {
+    "title": { "fr": "Code d'erreur Epson {code}", "en": "Epson error code {code}" },
+    "cause": {
+      "fr": "L'imprimante signale le code {code}. Ce code n'est pas encore documenté dans la base de connaissances ; l'état brut est affiché ci-dessous.",
+      "en": "The printer reports code {code}. This code is not documented in the knowledge base yet; the raw state is shown below."
+    },
+    "solutions": [
+      { "fr": "Notez le code et le texte exact affiché sur l'imprimante.", "en": "Note the code and the exact text shown on the printer." },
+      { "fr": "Consultez le manuel du modèle ou le support du fabricant pour ce code.", "en": "Check the model manual or the manufacturer support for this code." },
+      { "fr": "Redémarrez l'imprimante si le code apparaît sans cause visible.", "en": "Restart the printer if the code appears with no visible cause." }
+    ],
+    "severity": "caution"
+  },
+  "epson.warn.ink_low": {
+    "title": { "fr": "Niveau d'encre bas", "en": "Ink level low" },
+    "cause": {
+      "fr": "Une ou plusieurs cartouches sont presque vides. L'imprimante peut encore imprimer, mais la qualité va baisser.",
+      "en": "One or more cartridges are nearly empty. The printer can still print, but quality will drop."
+    },
+    "solutions": [
+      { "fr": "Remplacez la cartouche signalée avant une impression importante.", "en": "Replace the reported cartridge before an important print job." }
+    ],
+    "severity": "caution"
+  },
+  "epson.warn.cleaning_disabled": {
+    "title": { "fr": "Nettoyage désactivé", "en": "Cleaning disabled" },
+    "cause": {
+      "fr": "L'imprimante a désactivé le nettoyage pour une couleur : le niveau d'encre est trop bas pour gaspiller de l'encre en nettoyage.",
+      "en": "The printer disabled cleaning for one colour: the ink level is too low to waste ink on cleaning."
+    },
+    "solutions": [
+      { "fr": "Remplacez la cartouche concernée, puis relancez un nettoyage.", "en": "Replace the affected cartridge, then run a cleaning again." }
+    ],
+    "severity": "caution"
+  },
+  "epson.warn.black_print_mode": {
+    "title": { "fr": "Mode impression noir", "en": "Black print mode" },
+    "cause": {
+      "fr": "L'imprimante est en mode noir : les couleurs ne sont pas utilisées, souvent parce qu'une cartouche couleur est vide.",
+      "en": "The printer is in black mode: colours are not used, often because a colour cartridge is empty."
+    },
+    "solutions": [
+      { "fr": "Remplacez la cartouche couleur vide pour retrouver l'impression couleur.", "en": "Replace the empty colour cartridge to restore colour printing." }
+    ],
+    "severity": "info"
+  },
+  "epson.status.error": {
+    "title": { "fr": "L'imprimante est en erreur", "en": "The printer is in error" },
+    "cause": {
+      "fr": "L'état général de l'imprimante est « erreur », sans code détaillé dans le bloc ST2.",
+      "en": "The printer's overall state is \"error\", without a detailed code in the ST2 block."
+    },
+    "solutions": [
+      { "fr": "Regardez l'écran de l'imprimante : le message affiché précise souvent la cause.", "en": "Look at the printer display: the message often states the cause." },
+      { "fr": "Éteignez puis rallumez l'imprimante.", "en": "Switch the printer off and back on." }
+    ],
+    "severity": "caution"
+  },
+  "epson.ink.low": {
+    "title": { "fr": "Cartouche presque vide : {ink}", "en": "Cartridge nearly empty: {ink}" },
+    "cause": {
+      "fr": "La cartouche {ink} ne contient plus que {percent} % d'encre.",
+      "en": "The {ink} cartridge has only {percent} % ink left."
+    },
+    "solutions": [
+      { "fr": "Remplacez la cartouche {ink} par une cartouche du bon modèle.", "en": "Replace the {ink} cartridge with one of the correct model." }
+    ],
+    "severity": "caution"
+  },
+  "generic.jam": {
+    "title": { "fr": "Bourrage papier", "en": "Paper jam" },
+    "cause": {
+      "fr": "L'imprimante signale un bourrage : {detail}",
+      "en": "The printer reports a paper jam: {detail}"
+    },
+    "solutions": [
+      { "fr": "Ouvrez les capots indiqués par l'imprimante et retirez le papier dans le sens de la sortie.", "en": "Open the covers indicated by the printer and pull the paper in the output direction." },
+      { "fr": "Vérifiez les bacs, le chargeur et l'unité recto-verso.", "en": "Check the trays, the feeder and the duplex unit." },
+      { "fr": "Refermez tous les capots puis relancez le travail.", "en": "Close every cover then restart the job." }
+    ],
+    "severity": "caution"
+  },
+  "generic.paper": {
+    "title": { "fr": "Papier absent ou format incorrect", "en": "Paper out or wrong size" },
+    "cause": {
+      "fr": "L'imprimante signale un problème de papier : {detail}",
+      "en": "The printer reports a paper problem: {detail}"
+    },
+    "solutions": [
+      { "fr": "Rechargez le bac et alignez les butées sur le format chargé.", "en": "Reload the tray and align the guides with the loaded size." },
+      { "fr": "Sélectionnez le bon bac et le bon format dans le pilote.", "en": "Select the correct tray and size in the driver." }
+    ],
+    "severity": "caution"
+  },
+  "generic.cover": {
+    "title": { "fr": "Capot ou trappe ouvert", "en": "Cover or door open" },
+    "cause": {
+      "fr": "L'imprimante signale une ouverture : {detail}",
+      "en": "The printer reports an open cover: {detail}"
+    },
+    "solutions": [
+      { "fr": "Refermez tous les capots et la trappe arrière.", "en": "Close every cover and the rear door." },
+      { "fr": "Vérifiez qu'aucun papier ne bloque la fermeture.", "en": "Check that no paper blocks the closure." }
+    ],
+    "severity": "caution"
+  },
+  "generic.consumable": {
+    "title": { "fr": "Consommable à remplacer", "en": "Consumable to replace" },
+    "cause": {
+      "fr": "L'imprimante signale un consommable : {detail}",
+      "en": "The printer reports a consumable: {detail}"
+    },
+    "solutions": [
+      { "fr": "Remplacez le toner, la cartouche ou le kit concerné.", "en": "Replace the toner, cartridge or kit concerned." },
+      { "fr": "Vérifiez que le consommable est bien encliqueté et reconnu.", "en": "Check that the consumable is properly seated and recognised." }
+    ],
+    "severity": "caution"
+  },
+  "generic.drum": {
+    "title": { "fr": "Tambour ou unité d'image", "en": "Drum or imaging unit" },
+    "cause": {
+      "fr": "L'imprimante signale le tambour ou l'unité d'image : {detail}",
+      "en": "The printer reports the drum or imaging unit: {detail}"
+    },
+    "solutions": [
+      { "fr": "Remplacez le tambour ou l'unité d'image si la durée de vie est atteinte.", "en": "Replace the drum or imaging unit if its life is over." },
+      { "fr": "Vérifiez que l'unité est correctement installée.", "en": "Check that the unit is correctly installed." }
+    ],
+    "severity": "caution"
+  },
+  "generic.fuser": {
+    "title": { "fr": "Four ou température", "en": "Fuser or temperature" },
+    "cause": {
+      "fr": "L'imprimante signale un problème de four ou de température : {detail}",
+      "en": "The printer reports a fuser or temperature problem: {detail}"
+    },
+    "solutions": [
+      { "fr": "Laissez l'imprimante refroidir avant de la redémarrer.", "en": "Let the printer cool down before restarting it." },
+      { "fr": "Si le message revient, le four ou son thermostat doit être contrôlé par un technicien.", "en": "If the message returns, the fuser or its thermostat needs a technician." }
+    ],
+    "severity": "danger"
+  },
+  "generic.waste": {
+    "title": { "fr": "Bac de maintenance ou encre usagée", "en": "Maintenance tank or waste ink" },
+    "cause": {
+      "fr": "L'imprimante signale le bac de maintenance ou l'encre usagée : {detail}",
+      "en": "The printer reports the maintenance tank or waste ink: {detail}"
+    },
+    "solutions": [
+      { "fr": "Remplacez physiquement le bac ou le tampon avant toute réinitialisation.", "en": "Physically replace the tank or pad before any reset." },
+      { "fr": "Déposez le consommable usagé en déchetterie.", "en": "Take the used consumable to a recycling centre." }
+    ],
+    "severity": "danger"
+  },
+  "generic.memory": {
+    "title": { "fr": "Mémoire insuffisante", "en": "Insufficient memory" },
+    "cause": {
+      "fr": "L'imprimante signale un manque de mémoire ou une erreur de stockage : {detail}",
+      "en": "The printer reports a memory shortage or storage error: {detail}"
+    },
+    "solutions": [
+      { "fr": "Simplifiez le travail (moins de pages, moins de polices) et relancez-le.", "en": "Simplify the job (fewer pages, fewer fonts) and restart it." },
+      { "fr": "Redémarrez l'imprimante pour vider sa mémoire de travail.", "en": "Restart the printer to clear its working memory." }
+    ],
+    "severity": "caution"
+  },
+  "generic.offline": {
+    "title": { "fr": "Imprimante hors ligne", "en": "Printer offline" },
+    "cause": {
+      "fr": "L'imprimante se déclare hors ligne ou indisponible : {detail}",
+      "en": "The printer reports itself offline or unavailable: {detail}"
+    },
+    "solutions": [
+      { "fr": "Vérifiez le câble réseau ou USB et l'adresse de l'imprimante.", "en": "Check the network or USB cable and the printer address." },
+      { "fr": "Relancez une détection depuis l'onglet Détection.", "en": "Run a detection again from the Detection tab." }
+    ],
+    "severity": "caution"
+  },
+  "generic.service": {
+    "title": { "fr": "Erreur d'imprimante", "en": "Printer error" },
+    "cause": {
+      "fr": "L'imprimante signale : {detail}",
+      "en": "The printer reports: {detail}"
+    },
+    "solutions": [
+      { "fr": "Notez le code et le texte affichés.", "en": "Note the displayed code and text." },
+      { "fr": "Redémarrez l'imprimante et relancez le travail.", "en": "Restart the printer and the job." },
+      { "fr": "Si le code revient, consultez le manuel ou le support du fabricant.", "en": "If the code returns, check the manual or the manufacturer support." }
+    ],
+    "severity": "caution"
+  },
+  "generic.unknown": {
+    "title": { "fr": "Code d'erreur {code}", "en": "Error code {code}" },
+    "cause": {
+      "fr": "L'imprimante signale le code {code}. Le texte associé est : {detail}",
+      "en": "The printer reports code {code}. The associated text is: {detail}"
+    },
+    "solutions": [
+      { "fr": "Notez le code et le texte exacts.", "en": "Note the exact code and text." },
+      { "fr": "Consultez le manuel du modèle ou le support du fabricant.", "en": "Check the model manual or the manufacturer support." },
+      { "fr": "Redémarrez l'imprimante si le code apparaît sans cause visible.", "en": "Restart the printer if the code appears with no visible cause." }
+    ],
+    "severity": "caution"
+  }
+}

@@ -430,6 +430,8 @@ class DetectPage(QWidget):
 
         self.main_window.procedure_page.set_session(session)
         self.main_window.read_page.set_session(session)
+        self.main_window.troubleshoot_page.set_session(session)
+        self.main_window.firmware_page.set_session(session)
         self.main_window._update_safety_banner()
         self.connect_button.setEnabled(True)
 

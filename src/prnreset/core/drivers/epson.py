@@ -48,6 +48,8 @@ from typing import Any
 from prnreset.core.driver import CounterReading, DetectionResult, Driver, register_driver
 from prnreset.core.epson_ctrl import (
     CMD_EEPROM,
+    CMD_STATUS,
+    CMD_VERSION,
     build_frame,
     parse_eeprom_answer,
     read_payload,
@@ -55,6 +57,8 @@ from prnreset.core.epson_ctrl import (
     write_payload,
 )
 from prnreset.core.epson_db import EpsonModelProfile, database
+from prnreset.core.epson_status import EpsonStatus, InkLevel, parse_st2, parse_version
+from prnreset.core.epson_usage import UsageReading
 from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
 from prnreset.core.plan import CellChange, MaintenancePlan
 from prnreset.core.transport import ProtocolError, Transport, TransportError
@@ -254,6 +258,45 @@ class EpsonDriver(Driver):
         raw = bytes((cells.get(address, 0) & 0xFF) for address in reversed(addresses))
         value = int.from_bytes(raw, "big")
         return CounterReading(counter_id=counter.id, value=value)
+
+    # ------------------------------------------------------------ status/ink
+
+    def read_status(self, transport: Transport) -> EpsonStatus:
+        """Read and decode the ``@BDC ST2`` status block.
+
+        The status query travels on the same EPSON-CTRL channel as the
+        EEPROM reads. It is a single round-trip and is the only source of
+        ink levels and error codes on an Epson inkjet.
+        """
+        frame = build_frame(CMD_STATUS, b"\x01")
+        answer = transport.exchange(frame, timeout=CELL_TIMEOUT + 2.0)
+        return parse_st2(answer)
+
+    def read_ink_levels(self, transport: Transport) -> list[InkLevel]:
+        """Return the ink levels reported by the printer."""
+        return list(self.read_status(transport).inks)
+
+    def read_usage(self, transport: Transport) -> list[UsageReading]:
+        """Return the curated usage counters of the model.
+
+        The addresses are part of :attr:`EpsonModelProfile.tracked_addresses`,
+        so the cells are already in the cache when the counters were read.
+        """
+        profile = self._require_profile(transport)
+        if not profile.usage:
+            return []
+        cells = self.read_cells(transport, profile)
+        return [
+            UsageReading(counter_id=spec.id, value=spec.decode(cells), unit=spec.unit)
+            for spec in profile.usage
+        ]
+
+    # -------------------------------------------------------------- firmware
+
+    def read_firmware(self, transport: Transport) -> tuple[str | None, str]:
+        """Read the firmware revision over the EPSON-CTRL ``vi`` command."""
+        answer = transport.exchange(build_frame(CMD_VERSION, b"\x00"), timeout=CELL_TIMEOUT + 2.0)
+        return parse_version(answer), "EPSON-CTRL vi"
 
     def read_storage(self, transport: Transport) -> bytes:
         """Return the maintenance storage of the printer as a byte blob.

@@ -30,8 +30,10 @@ from prnreset.core.session import PrinterSession
 from prnreset.core.transport import TransportError
 from prnreset.ui.widgets.counter_card import CounterCard
 from prnreset.ui.widgets.counter_table import CounterTable
+from prnreset.ui.widgets.ink_card import InkCard
 from prnreset.ui.widgets.memory_view import MemoryView
 from prnreset.ui.widgets.plan_table import CellChangeTable, ProposalTable
+from prnreset.ui.widgets.usage_table import UsageTable
 
 __all__ = ["ReadPage"]
 
@@ -93,6 +95,36 @@ class ReadPage(QWidget):
         self.cards_layout.setContentsMargins(0, 0, 0, 0)
         self.cards_layout.setSpacing(12)
         data.addWidget(self.cards_host)
+
+        # The ink cartridges: a second set of gauges, read from the status
+        # block rather than from the EEPROM.
+        self.ink_title = QLabel(i18n.t("ink.title"))
+        self.ink_title.setObjectName("sectionTitle")
+        data.addWidget(self.ink_title)
+
+        self.ink_hint = QLabel(i18n.t("ink.subtitle"))
+        self.ink_hint.setObjectName("pageSubtitle")
+        self.ink_hint.setWordWrap(True)
+        data.addWidget(self.ink_hint)
+
+        self.ink_host = QWidget()
+        self.ink_layout = QGridLayout(self.ink_host)
+        self.ink_layout.setContentsMargins(0, 0, 0, 0)
+        self.ink_layout.setSpacing(10)
+        data.addWidget(self.ink_host)
+
+        # The usage counters: how much the machine has worked.
+        self.usage_title = QLabel(i18n.t("usage.title"))
+        self.usage_title.setObjectName("sectionTitle")
+        data.addWidget(self.usage_title)
+
+        self.usage_hint = QLabel(i18n.t("usage.subtitle"))
+        self.usage_hint.setObjectName("pageSubtitle")
+        self.usage_hint.setWordWrap(True)
+        data.addWidget(self.usage_hint)
+
+        self.usage_table = UsageTable()
+        data.addWidget(self.usage_table)
 
         # The confirmations come before the technical tables: they guard
         # the reset buttons of the cards, so they must stay in view.
@@ -219,6 +251,8 @@ class ReadPage(QWidget):
         self.status.setVisible(bool(self.status.text()))
         self.counter_table.populate(self.session.manifest, readings)
         self._populate_cards(readings)
+        self._populate_ink()
+        self._populate_usage()
         self._populate_plan(plan)
         # The cards and the tables change the height of the page: run the
         # layout now, otherwise the widgets below keep the geometry they
@@ -232,6 +266,8 @@ class ReadPage(QWidget):
         self.empty_panel.setVisible(True)
         self.data_host.setVisible(False)
         self._clear_cards()
+        self._clear_ink()
+        self._set_usage_visible(False)
         self._show_status("")
 
     def _show_status(self, text: str) -> None:
@@ -282,6 +318,65 @@ class ReadPage(QWidget):
             if not self.main_window.policy.dry_run
             else i18n.t("read.plan.hint_dry")
         )
+
+    # ------------------------------------------------------- ink and usage
+
+    def _aux(self, name: str):
+        """Call an optional session reader without breaking the page.
+
+        The read page works with a real :class:`PrinterSession`, but the
+        tests and the CLI pass small stand-ins that only implement the
+        counter reads. A missing or failing auxiliary reader must leave its
+        section empty, never take the whole page down.
+        """
+        if self.session is None:
+            return None
+        reader = getattr(self.session, name, None)
+        if not callable(reader):
+            return None
+        try:
+            return reader()
+        except Exception:
+            return None
+
+    def _clear_ink(self) -> None:
+        while self.ink_layout.count():
+            item = self.ink_layout.takeAt(0)
+            if item is None:
+                continue
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
+    def _set_ink_visible(self, visible: bool) -> None:
+        self.ink_title.setVisible(visible)
+        self.ink_hint.setVisible(visible)
+        self.ink_host.setVisible(visible)
+
+    def _populate_ink(self) -> None:
+        """One card per cartridge, when the printer reports its inks."""
+        self._clear_ink()
+        inks = self._aux("ink_levels") or []
+        self._set_ink_visible(bool(inks))
+        if not inks:
+            return
+        columns = 3
+        for index, ink in enumerate(inks):
+            self.ink_layout.addWidget(InkCard(ink), index // columns, index % columns)
+        for column in range(columns):
+            self.ink_layout.setColumnStretch(column, 1)
+
+    def _set_usage_visible(self, visible: bool) -> None:
+        self.usage_title.setVisible(visible)
+        self.usage_hint.setVisible(visible)
+        self.usage_table.setVisible(visible)
+
+    def _populate_usage(self) -> None:
+        readings = self._aux("usage_readings") or []
+        self._set_usage_visible(bool(readings))
+        self.usage_table.populate(readings)
+        self.usage_table.setVisible(bool(readings))
 
     def _populate_plan(self, plan: MaintenancePlan) -> None:
         if self.session is None:

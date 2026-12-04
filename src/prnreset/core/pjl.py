@@ -19,6 +19,7 @@ __all__ = [
     "UJL_END",
     "build_command",
     "enter_language",
+    "info_config",
     "info_id",
     "info_status",
     "info_ustatus",
@@ -55,6 +56,16 @@ def info_id() -> bytes:
 def info_status() -> bytes:
     """``@PJL INFO STATUS`` - device status page."""
     return build_command("INFO STATUS")
+
+
+def info_config() -> bytes:
+    """``@PJL INFO CONFIG`` - device configuration, including the firmware.
+
+    Laser printers answer a block of ``VERSION=``, ``PERSONALITY=`` and
+    ``ID=`` lines. The firmware assistant extracts the version field; the
+    block is never used to identify the model, which ``INFO ID`` does.
+    """
+    return build_command("INFO CONFIG")
 
 
 def info_ustatus() -> bytes:

@@ -18,7 +18,11 @@ from prnreset.core.backup import Backup
 from prnreset.core.discovery import DiscoveredDevice
 from prnreset.core.driver import CounterReading, DetectionResult, Driver, WriteOutcome
 from prnreset.core.epson_snmp import EpsonCtrlSnmpTransport
+from prnreset.core.epson_status import InkLevel
+from prnreset.core.epson_usage import UsageReading
 from prnreset.core.epson_usb import EpsonCtrlUsbTransport
+from prnreset.core.faults import FaultReport, read_faults
+from prnreset.core.firmware import FirmwareInfo, firmware_info
 from prnreset.core.http import HttpTransport
 from prnreset.core.models import CounterKind, CounterSpec, PrinterManifest
 from prnreset.core.plan import MaintenancePlan
@@ -189,6 +193,43 @@ class PrinterSession:
         if not self.readings:
             self.refresh_counters()
         return self.driver.maintenance_plan(self.transport, self.readings)
+
+    # ---------------------------------------------------- status and usage
+
+    def ink_levels(self) -> list[InkLevel]:
+        """Return the ink levels reported by the printer, if it reports any."""
+        reader = getattr(self.driver, "read_ink_levels", None)
+        if not callable(reader):
+            return []
+        return list(reader(self.transport))
+
+    def usage_readings(self) -> list[UsageReading]:
+        """Return the usage counters documented for this model."""
+        reader = getattr(self.driver, "read_usage", None)
+        if not callable(reader):
+            return []
+        return list(reader(self.transport))
+
+    # --------------------------------------------------- faults and firmware
+
+    def fault_report(self) -> FaultReport:
+        """Read the state of the printer and explain every code it reports."""
+        return read_faults(
+            self.driver,
+            self.transport,
+            brand=self.manifest.brand,
+            device=self.device.description,
+            model=self.manifest.model,
+        )
+
+    def firmware_info(self) -> FirmwareInfo:
+        """Read the installed firmware revision and its official source."""
+        return firmware_info(
+            self.driver,
+            self.transport,
+            brand=self.manifest.brand,
+            model=self.manifest.model,
+        )
 
     # -------------------------------------------------------------- backup
 

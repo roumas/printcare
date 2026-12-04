@@ -51,6 +51,7 @@ __all__ = [
     "EpsonCounterProfile",
     "EpsonModelDatabase",
     "EpsonModelProfile",
+    "EpsonUsageProfile",
     "database",
     "load_database",
     "normalize_model_name",
@@ -119,6 +120,25 @@ class EpsonCounterProfile:
 
 
 @dataclass(frozen=True)
+class EpsonUsageProfile:
+    """One usage counter of a model.
+
+    Unlike the waste counters, usage counters are assembled as a big-endian
+    integer **in the order the addresses are listed**. This convention was
+    checked against the XP-700: ``[99, 98, 97, 96]`` gives 57 052 print
+    passes, while the reversed order gives an implausible 3.7 billion.
+    """
+
+    id: str
+    addresses: tuple[int, ...]
+    unit: str | None = None
+
+    def decode(self, cells: dict[int, int]) -> int:
+        raw = bytes((cells.get(address, 0) & 0xFF) for address in self.addresses)
+        return int.from_bytes(raw, "big")
+
+
+@dataclass(frozen=True)
 class EpsonModelProfile:
     """The maintenance parameters of one Epson model."""
 
@@ -138,6 +158,9 @@ class EpsonModelProfile:
     commit: dict[int, int] = field(default_factory=dict)
     #: Name of the series the model belongs to, when the source says so.
     group: str = ""
+    #: Usage counters of the model (print passes, scans, cleanings...).
+    #: Filled from the curated catalogue in :mod:`prnreset.core.epson_usage`.
+    usage: tuple[EpsonUsageProfile, ...] = ()
 
     @property
     def tracked_addresses(self) -> tuple[int, ...]:
@@ -150,6 +173,8 @@ class EpsonModelProfile:
         addresses.update(self.commit)
         for counter in self.counters:
             addresses.update(counter.addresses)
+        for usage in self.usage:
+            addresses.update(usage.addresses)
         return tuple(sorted(addresses))
 
     @property
@@ -316,6 +341,23 @@ class EpsonModelDatabase:
             profiles[name] = _merge_profiles(profiles.get(name), profile)
         return EpsonModelDatabase(profiles)
 
+    def with_usage(self) -> EpsonModelDatabase:
+        """Attach the curated usage counters to every model that has some.
+
+        The merged upstream database carries no statistics, so the usage
+        addresses come from :mod:`prnreset.core.epson_usage`, which only
+        lists models verified on real hardware. A model without curated
+        usage keeps an empty tuple and reports "not available" instead of
+        an invented number.
+        """
+        from prnreset.core.epson_usage import usage_for
+
+        profiles: dict[str, EpsonModelProfile] = {}
+        for name, profile in self._profiles.items():
+            specs = profile.usage or usage_for(name)
+            profiles[name] = replace(profile, usage=specs) if specs else profile
+        return EpsonModelDatabase(profiles)
+
     # ----------------------------------------------------------- comparison
 
     def compare(self, other: EpsonModelDatabase) -> ComparisonReport:
@@ -479,6 +521,7 @@ def _merge_profiles(
         source=source,
         commit=mine.commit or theirs.commit,
         group=mine.group or theirs.group,
+        usage=mine.usage or theirs.usage,
     )
 
 
@@ -568,6 +611,14 @@ def _parse(document: dict) -> dict[str, EpsonModelProfile]:
                 )
                 for counter in entry.get("counters", [])
             )
+            usage = tuple(
+                EpsonUsageProfile(
+                    id=counter["id"],
+                    addresses=tuple(int(a) for a in counter["addresses"]),
+                    unit=counter.get("unit"),
+                )
+                for counter in entry.get("usage", [])
+            )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"invalid database entry for {name!r}: {exc}") from exc
         profiles[name] = EpsonModelProfile(
@@ -579,6 +630,7 @@ def _parse(document: dict) -> dict[str, EpsonModelProfile]:
             source=entry.get("source", "unknown"),
             commit=commit,
             group=entry.get("group", ""),
+            usage=usage,
         )
     return profiles
 
@@ -605,4 +657,4 @@ def database() -> EpsonModelDatabase:
     """
     primary = load_database(DB_PATH)
     secondary = load_database(EZRESET_DB_PATH)
-    return primary.merged_with(secondary)
+    return primary.merged_with(secondary).with_usage()

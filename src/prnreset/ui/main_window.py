@@ -38,13 +38,31 @@ from prnreset.core.manifest import Registry, build_registry
 from prnreset.core.safety import RiskLevel, SafetyPolicy
 from prnreset.ui.pages.backups_page import BackupsPage
 from prnreset.ui.pages.detect_page import DetectPage
+from prnreset.ui.pages.firmware_page import FirmwarePage
+from prnreset.ui.pages.live_mode_page import LiveModePage
 from prnreset.ui.pages.model_page import ModelsPage
 from prnreset.ui.pages.procedure_page import ProcedurePage
 from prnreset.ui.pages.read_page import ReadPage
+from prnreset.ui.pages.troubleshoot_page import TroubleshootPage
 from prnreset.ui.pages.warnings_page import WarningsPage
 from prnreset.ui.widgets.safety_banner import SafetyBanner
 
 __all__ = ["MainWindow"]
+
+#: The pages, in navigation order. The index in this tuple is the index in
+#: the stack, and the key is what the rest of the interface uses to find a
+#: page without hard-coding a number.
+PAGE_KEYS: tuple[str, ...] = (
+    "detect",
+    "read",
+    "procedure",
+    "troubleshoot",
+    "firmware",
+    "live",
+    "warnings",
+    "backups",
+    "models",
+)
 
 
 class MainWindow(QMainWindow):
@@ -60,6 +78,9 @@ class MainWindow(QMainWindow):
         self.policy.confirmation = self._confirm_write
         #: The device the user connected to; arming live mode is scoped to it.
         self.current_device_key: str | None = None
+        #: The session of that device, shared by the counter, diagnostic and
+        #: firmware pages.
+        self.current_session = None
 
         self._build_ui()
         self._build_menu()
@@ -99,6 +120,9 @@ class MainWindow(QMainWindow):
         self.detect_page = DetectPage(self)
         self.read_page = ReadPage(self)
         self.procedure_page = ProcedurePage(self)
+        self.troubleshoot_page = TroubleshootPage(self)
+        self.firmware_page = FirmwarePage(self)
+        self.live_page = LiveModePage(self)
         self.warnings_page = WarningsPage(self)
         self.backups_page = BackupsPage(self)
         self.models_page = ModelsPage(self)
@@ -107,6 +131,9 @@ class MainWindow(QMainWindow):
             self.detect_page,
             self.read_page,
             self.procedure_page,
+            self.troubleshoot_page,
+            self.firmware_page,
+            self.live_page,
             self.warnings_page,
             self.backups_page,
             self.models_page,
@@ -175,6 +202,9 @@ class MainWindow(QMainWindow):
             "nav.detect",
             "nav.read",
             "nav.procedure",
+            "nav.troubleshoot",
+            "nav.firmware",
+            "nav.live",
             "nav.warnings",
             "nav.backups",
             "nav.models",
@@ -254,6 +284,21 @@ class MainWindow(QMainWindow):
         box.setDefaultButton(QMessageBox.Cancel)
         return box.exec() == QMessageBox.Ok
 
+    def _confirm_arm(self) -> bool:
+        """Ask before arming live mode, the one switch that enables writes."""
+        box = QMessageBox(
+            QMessageBox.Warning,
+            i18n.t("confirm.arm.title"),
+            i18n.t("confirm.arm.body"),
+            parent=self,
+        )
+        box.setIcon(QMessageBox.Warning)
+        box.setStandardButtons(QMessageBox.Cancel | QMessageBox.Ok)
+        box.button(QMessageBox.Ok).setText(i18n.t("action.arm_anyway"))
+        box.button(QMessageBox.Cancel).setText(i18n.t("action.cancel"))
+        box.setDefaultButton(QMessageBox.Cancel)
+        return box.exec() == QMessageBox.Ok
+
     def _show_page(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         self.home_button.setEnabled(index != 0)
@@ -265,6 +310,10 @@ class MainWindow(QMainWindow):
     def refresh_all(self) -> None:
         self.detect_page.scan_all()
         self.models_page.refresh()
+        if self.current_session is not None:
+            self.troubleshoot_page.refresh()
+            self.firmware_page.refresh()
+        self.live_page.refresh()
         self._update_safety_banner()
 
     def _update_safety_banner(self) -> None:
@@ -274,13 +323,24 @@ class MainWindow(QMainWindow):
         else:
             self.status.showMessage(i18n.t("status.live", device=self.policy._armed_for or "?"))
         self.read_page.update_mode_hint()
+        live_page = getattr(self, "live_page", None)
+        if live_page is not None:
+            live_page.refresh()
 
     # ------------------------------------------------------------- accessors
 
     def select_manifest(self, manifest_id: str) -> None:
         """Called by the models page when the user picks a model."""
         self.procedure_page.select_manifest(manifest_id)
-        self.nav.setCurrentRow(2)
+        self.set_page_by_key("procedure")
 
     def set_page(self, index: int) -> None:
+        self.nav.setCurrentRow(index)
+
+    def set_page_by_key(self, key: str) -> None:
+        """Select a page by its stable name rather than by its index."""
+        try:
+            index = PAGE_KEYS.index(key)
+        except ValueError:
+            return
         self.nav.setCurrentRow(index)
