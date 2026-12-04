@@ -433,5 +433,127 @@
       "lexmark": {"fr": "Lexmark : l'unité d'imagerie et la cartouche de toner sont séparées ; les messages du panneau indiquent laquelle changer.", "en": "Lexmark: the imaging unit and the toner cartridge are separate; the panel messages say which one to change."},
       "kyocera": {"fr": "Kyocera : le tambour est prévu pour la durée de vie de l'imprimante ; seul le toner se change, et le kit de maintenance aux intervalles indiqués.", "en": "Kyocera: the drum is meant to last the printer's life; only the toner is changed, and the maintenance kit at the stated intervals."}
     }
-  }
+  },
+  "compatible_cartridges": {
+      "order": 9,
+      "types": [
+        "inkjet"
+      ],
+      "animation": "cartridge",
+      "minutes": 5,
+      "difficulty": 1,
+      "title": {
+        "fr": "Cartouches compatibles",
+        "en": "Compatible cartridges"
+      },
+      "summary": {
+        "fr": "Les cartouches d'une autre marque fonctionnent sur la plupart des imprimantes. L'imprimante affiche souvent un message la première fois : voici comment le valider, quels réglages officiels changer selon la marque, et quoi faire si une cartouche est refusée.",
+        "en": "Cartridges from another brand work on most printers. The printer often shows a message the first time: here is how to confirm it, which official settings to change for each brand, and what to do if a cartridge is refused."
+      },
+      "tools": [
+        {
+          "fr": "La cartouche compatible à la référence exacte du modèle",
+          "en": "The compatible cartridge with the exact reference for the model"
+        },
+        {
+          "fr": "Un chiffon sec et non pelucheux",
+          "en": "A dry, lint-free cloth"
+        }
+      ],
+      "steps": [
+        {
+          "title": {
+            "fr": "Choisir une bonne cartouche",
+            "en": "Choose a good cartridge"
+          },
+          "text": {
+            "fr": "Prenez la référence exacte indiquée pour votre modèle, chez un vendeur qui précise « puce compatible avec les derniers firmwares » et qui reprend les cartouches refusées. Une cartouche très bon marché à puce ancienne est la cause la plus fréquente de refus.",
+            "en": "Take the exact reference for your model, from a seller that states \"chip compatible with the latest firmware\" and takes back refused cartridges. A very cheap cartridge with an old chip is the most common cause of refusal."
+          }
+        },
+        {
+          "title": {
+            "fr": "Éviter les mises à jour qui bloquent",
+            "en": "Avoid the updates that block"
+          },
+          "text": {
+            "fr": "Certaines mises à jour du firmware rendent des puces compatibles inutilisables. Si vos cartouches fonctionnent, désactivez la mise à jour automatique du firmware dans les réglages de l'imprimante ou sa page web (voir les conseils par marque). C'est un réglage prévu par le fabricant.",
+            "en": "Some firmware updates make compatible chips unusable. If your cartridges work, turn off automatic firmware updates in the printer settings or its web page (see the brand tips). It is a setting the maker provides."
+          }
+        },
+        {
+          "title": {
+            "fr": "Installer la cartouche",
+            "en": "Fit the cartridge"
+          },
+          "text": {
+            "fr": "Imprimante allumée, ouvrez le capot : le chariot vient se placer au centre. Retirez l'opercule et la languette de protection, sans toucher la puce ni la sortie d'encre, puis enfoncez la cartouche jusqu'au clic.",
+            "en": "With the printer on, open the cover: the carriage moves to the centre. Remove the seal and the protective tab, without touching the chip or the ink outlet, then push the cartridge in until it clicks."
+          }
+        },
+        {
+          "title": {
+            "fr": "Valider le message",
+            "en": "Confirm the message"
+          },
+          "text": {
+            "fr": "Refermez le capot. Si l'imprimante affiche « cartouche non d'origine », « niveau d'encre inconnu » ou « cartouche déjà utilisée », choisissez Oui, Continuer ou OK. Le message ne revient en général plus pour cette cartouche ; seul l'affichage du niveau d'encre peut rester approximatif.",
+            "en": "Close the cover. If the printer shows \"non-genuine cartridge\", \"unknown ink level\" or \"cartridge already used\", choose Yes, Continue or OK. The message usually does not come back for that cartridge; only the ink level display may stay rough."
+          },
+          "animation": "cartridge"
+        },
+        {
+          "title": {
+            "fr": "Si la cartouche est refusée",
+            "en": "If the cartridge is refused"
+          },
+          "text": {
+            "fr": "Retirez-la, essuyez doucement les contacts de la puce avec le chiffon sec et remettez-la. Vérifiez la référence. Si elle est toujours refusée, éteignez l'imprimante une minute puis rallumez-la. En dernier recours, renvoyez-la au vendeur : la puce n'est pas reconnue par votre firmware.",
+            "en": "Take it out, gently wipe the chip contacts with the dry cloth and put it back. Check the reference. If it is still refused, switch the printer off for a minute, then on again. As a last resort, send it back to the seller: your firmware does not recognise the chip."
+          }
+        },
+        {
+          "title": {
+            "fr": "Dans PrintCare",
+            "en": "In PrintCare"
+          },
+          "text": {
+            "fr": "Sur la page Compteurs, cochez « Ignorer la surveillance des cartouches » : les niveaux d'encre, souvent faux avec des cartouches compatibles, ne sont plus affichés et ne sont plus comptés comme des pannes. Rien n'est envoyé à l'imprimante.",
+            "en": "On the Counters page, tick \"Ignore cartridge monitoring\": the ink levels, often wrong with compatible cartridges, are no longer shown or counted as faults. Nothing is sent to the printer."
+          }
+        }
+      ],
+      "warnings": [
+        {
+          "fr": "PrintCare ne modifie ni le firmware ni la mémoire de l'imprimante pour supprimer le contrôle des cartouches : c'est risqué (imprimante inutilisable, annulé par une mise à jour) et contourne une protection du fabricant. Seuls les réglages officiels sont décrits ici.",
+          "en": "PrintCare does not change the printer's firmware or memory to remove the cartridge check: it is risky (unusable printer, undone by an update) and works around a maker's protection. Only the official settings are described here."
+        },
+        {
+          "fr": "Utiliser des cartouches compatibles n'annule pas à lui seul la garantie, mais une panne causée par une cartouche défectueuse (fuite, encre inadaptée) n'est pas couverte.",
+          "en": "Using compatible cartridges does not void the warranty by itself, but a failure caused by a faulty cartridge (leak, unsuitable ink) is not covered."
+        },
+        {
+          "fr": "Ne mélangez pas des encres de types différents (pigmentée et à colorant) dans une même couleur : la tête peut se boucher.",
+          "en": "Do not mix inks of different types (pigment and dye) in one colour: the head may clog."
+        }
+      ],
+      "brands": {
+        "hp": {
+          "fr": "HP : dans la page web de l'imprimante (tapez son adresse IP dans un navigateur), désactivez « Protection des cartouches HP » et, dans les mises à jour, la mise à jour automatique du firmware. Le blocage par le firmware (« sécurité dynamique ») ne se désactive pas : choisissez des cartouches annoncées compatibles avec votre firmware.",
+          "en": "HP: in the printer's web page (type its IP address in a browser), turn off \"HP Cartridge Protection\" and, under updates, automatic firmware updates. The firmware block (\"dynamic security\") cannot be turned off: choose cartridges stated as compatible with your firmware."
+        },
+        "epson": {
+          "fr": "Epson : au message « cartouche non d'origine », répondez Oui sur le panneau ou dans la fenêtre du pilote. Si vos cartouches fonctionnent, n'acceptez pas les mises à jour du firmware proposées par Epson Software Updater ou Web Config.",
+          "en": "Epson: at the \"non-genuine cartridge\" message, answer Yes on the panel or in the driver window. If your cartridges work, do not accept the firmware updates offered by Epson Software Updater or Web Config."
+        },
+        "canon": {
+          "fr": "Canon : au message « l'encre est peut-être épuisée » ou « cartouche rechargée », maintenez la touche Stop/Reprise 5 à 10 secondes. La détection du niveau est alors désactivée pour cette cartouche : surveillez l'impression pour ne pas imprimer à sec.",
+          "en": "Canon: at the \"ink may have run out\" or \"refilled cartridge\" message, hold the Stop/Resume button for 5 to 10 seconds. Level detection is then turned off for that cartridge: watch the prints so as not to print dry."
+        },
+        "brother": {
+          "fr": "Brother : les cartouches compatibles sont en général acceptées sans message. Si le niveau n'est pas remis à jour, répondez Oui à « Avez-vous remplacé la cartouche ? ».",
+          "en": "Brother: compatible cartridges are usually accepted without a message. If the level is not updated, answer Yes to \"Did you replace the cartridge?\"."
+        }
+      }
+    }
 }

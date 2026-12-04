@@ -27,10 +27,13 @@ from prnreset.core.epson_status import EpsonStatus
 from prnreset.core.transport import Transport, TransportError
 
 __all__ = [
+    "CODE_BRANDS",
     "Fault",
     "FaultReport",
     "explain_epson",
     "explain_pjl_text",
+    "find_brand_codes",
+    "lookup_code",
     "read_faults",
     "read_pjl_status",
     "read_snmp_texts",
@@ -70,6 +73,20 @@ class Fault:
     solutions: tuple[dict[str, str], ...]
     severity: str
     source: str
+    #: What a technician needs on top: internal cause, part, procedure.
+    #: Shown in technician mode only.
+    technician: dict[str, str] = field(default_factory=dict)
+    #: Where to go to fix it: ``{"type": "page"|"guide"|"backup", "target": ...}``.
+    actions: tuple[dict[str, str], ...] = ()
+
+    def summary(self) -> dict[str, Any]:
+        """What a backup or the journal keeps of this fault."""
+        return {
+            "key": self.key,
+            "code": self.code,
+            "title": dict(self.title),
+            "severity": self.severity,
+        }
 
 
 @dataclass
@@ -133,7 +150,102 @@ def _make_fault(key: str, *, code: str, source: str, **kwargs: object) -> Fault 
         solutions=tuple(_format(item, code=code, **kwargs) for item in entry.get("solutions", [])),
         severity=entry.get("severity", "caution"),
         source=source,
+        technician=_format(entry.get("technician", {}), code=code, **kwargs),
+        actions=tuple(dict(action) for action in entry.get("actions", [])),
     )
+
+
+# ------------------------------------------------------------ brand codes
+
+#: Brands whose own codes have a sheet, and how a code looks in their texts.
+#: HP and Lexmark put the code first on the panel ("13.20.00 Jam in tray 2",
+#: "31.40 Missing cartridge"); Kyocera prefixes service calls with C; Canon
+#: uses four hexadecimal digits (support codes); Brother says "Error 46".
+BRAND_CODE_PATTERNS: dict[str, re.Pattern[str]] = {
+    "canon": re.compile(r"\b([0-9A-F]{4})\b"),
+    "brother": re.compile(r"(?:error|erreur|err\.?|init)\s*#?\s*([0-9A-F]{2})\b", re.IGNORECASE),
+    "hp": re.compile(r"^\s*(\d{2})(?:\.[0-9A-Z]+)*\b", re.IGNORECASE),
+    "kyocera": re.compile(r"\b(C\d{4})\b", re.IGNORECASE),
+    "lexmark": re.compile(r"^\s*(\d{2,3})(?:\.[0-9A-Z]+)*\b", re.IGNORECASE),
+}
+
+#: Brands offered by the code search, in display order.
+CODE_BRANDS: tuple[str, ...] = ("epson", "canon", "brother", "hp", "kyocera", "lexmark")
+
+
+def _brand_key(brand: str, code: str) -> str:
+    return f"{brand}.code.{code.upper()}"
+
+
+def find_brand_codes(brand: str, text: str) -> list[str]:
+    """The codes of ``brand`` that ``text`` mentions and that have a sheet."""
+    pattern = BRAND_CODE_PATTERNS.get(brand.strip().lower())
+    if pattern is None or not text:
+        return []
+    found: list[str] = []
+    for match in pattern.finditer(text):
+        code = match.group(1).upper()
+        if _entry(_brand_key(brand.lower(), code)) is not None and code not in found:
+            found.append(code)
+    return found
+
+
+def _pjl_code_key(code: str) -> str | None:
+    """The fault matching an HP PJL status code, from its documented range."""
+    if not code.isdigit() or len(code) != 5:
+        return None
+    value = int(code)
+    if value == 40021:
+        return "generic.cover"
+    if value in (40022,) or 42000 <= value <= 42999 or 44000 <= value <= 44999:
+        return "generic.jam"
+    if value == 40038:
+        return "generic.consumable"
+    if 41000 <= value <= 41999:
+        return "generic.paper"
+    if 50000 <= value <= 50999:
+        return "pjl.hardware"
+    return None
+
+
+def lookup_code(brand: str, code: str) -> list[Fault]:
+    """Explain a code typed by hand, without a printer: the code search.
+
+    ``brand`` is one of :data:`CODE_BRANDS`. Epson codes are the status
+    codes of the ST2 block (``0x10`` or ``10``). A code without a sheet
+    returns the generic "unknown code" fault, so the answer is never empty.
+    """
+    brand = brand.strip().lower()
+    raw = code.strip()
+    source = "lookup"
+    if not raw:
+        return []
+    if brand == "epson":
+        text = raw.lower().removeprefix("0x")
+        try:
+            value = int(text, 16)
+        except ValueError:
+            value = -1
+        if 0 <= value <= 0xFF:
+            fault = _make_fault(_epson_error_key(value), code=f"0x{value:02X}", source=source)
+            return [fault] if fault is not None else []
+    else:
+        cleaned = re.sub(r"^(?:error|erreur|err\.?|code)\s*", "", raw, flags=re.IGNORECASE)
+        candidates = [cleaned.upper()]
+        head = re.match(r"([0-9A-Za-z]+)", cleaned)
+        if head:
+            candidates.append(head.group(1).upper())
+        for candidate in candidates:
+            fault = _make_fault(_brand_key(brand, candidate), code=raw, source=source)
+            if fault is not None:
+                return [fault]
+        pjl_key = _pjl_code_key(cleaned)
+        if pjl_key is not None:
+            fault = _make_fault(pjl_key, code=raw, source=source, detail=raw)
+            if fault is not None:
+                return [fault]
+    fault = _make_fault("generic.unknown", code=raw, source=source, detail=raw)
+    return [fault] if fault is not None else []
 
 
 def _epson_error_key(code: int) -> str:
@@ -228,6 +340,9 @@ CARTRIDGE_FAULT_KEYS = frozenset(
         "epson.ink.low",
         "epson.warn.ink_low",
         "generic.consumable",
+        "canon.code.1600",
+        "hp.code.10",
+        "lexmark.code.88",
     }
 )
 
@@ -242,8 +357,27 @@ def explain_pjl_text(
     *,
     source: str = "PJL",
     ignore_cartridges: bool = False,
+    brand: str = "",
 ) -> list[Fault]:
-    """Explain a PJL status code from the text the printer displays."""
+    """Explain a PJL status code from the text the printer displays.
+
+    A code of the brand found in the text (``Error 46``, ``C6000``,
+    ``13.20.00``…) has its own sheet and wins. Otherwise the words of the
+    text decide, and the documented PJL range of ``code`` when the words
+    say nothing useful.
+    """
+    brand_faults: list[Fault] = []
+    for found in find_brand_codes(brand, text):
+        fault = _make_fault(
+            _brand_key(brand.lower(), found), code=found, source=source, detail=text.strip()
+        )
+        if fault is not None:
+            brand_faults.append(fault)
+    if brand_faults:
+        if ignore_cartridges:
+            brand_faults = [f for f in brand_faults if not _is_cartridge_fault(f)]
+        return brand_faults
+
     lowered = text.lower().strip()
     if not lowered:
         key = "generic.unknown"
@@ -271,6 +405,9 @@ def explain_pjl_text(
         key = "generic.paper"
     else:
         key = "generic.service"
+
+    if key in ("generic.service", "generic.unknown"):
+        key = _pjl_code_key(code) or key
 
     if ignore_cartridges and key == "generic.consumable":
         return []
@@ -360,6 +497,7 @@ def read_faults(
                 text,
                 source="SNMP Printer MIB",
                 ignore_cartridges=ignore_cartridges,
+                brand=brand,
             ),
             "SNMP Printer MIB",
         )
@@ -374,6 +512,7 @@ def read_faults(
                     display or raw,
                     source="PJL",
                     ignore_cartridges=ignore_cartridges,
+                    brand=brand,
                 ),
                 "PJL",
             )

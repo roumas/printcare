@@ -17,14 +17,11 @@ journal that the developer page shows, frame by frame.
 
 from __future__ import annotations
 
-import time
-from collections import deque
-from dataclasses import dataclass
-
 from prnreset.core.discovery import DiscoveredDevice
 from prnreset.core.epson_ctrl import encode_write_key
 from prnreset.core.epson_db import database
 from prnreset.core.epson_status import ST2_MARKER
+from prnreset.core.traffic import TrafficEntry, clear_traffic, traffic
 from prnreset.core.transport import Transport, TransportInfo
 
 __all__ = [
@@ -52,32 +49,10 @@ FIRMWARE = b"vi:00:XF15Q6;"
 _MEMORY: dict[str, dict[int, int]] = {}
 
 
-@dataclass(frozen=True)
-class TrafficEntry:
-    """One frame sent to the simulated printer, and its answer."""
-
-    when: float
-    model: str
-    sent: bytes
-    received: bytes
-
-    @property
-    def command(self) -> str:
-        return self.sent[:2].decode("latin-1", errors="replace")
-
-
-#: The last exchanges with any simulated printer, newest last.
-_TRAFFIC: deque[TrafficEntry] = deque(maxlen=500)
-
-
-def traffic() -> list[TrafficEntry]:
-    return list(_TRAFFIC)
-
-
 def reset_simulated_memory() -> None:
     """Back to the initial counters, and an empty journal."""
     _MEMORY.clear()
-    _TRAFFIC.clear()
+    clear_traffic()
 
 
 def simulated_device(model: str = DEFAULT_MODEL) -> DiscoveredDevice:
@@ -122,7 +97,6 @@ class SimulatedEpsonPrinter(Transport):
 
     def write(self, data: bytes) -> int:
         self._answer = self._handle(data)
-        _TRAFFIC.append(TrafficEntry(time.time(), self.model, bytes(data), self._answer))
         return len(data)
 
     def read(self, size: int = 4096, timeout: float = 1.0) -> bytes:

@@ -714,6 +714,29 @@ QLabel#faultSource {
     font-size: 8.5pt;
 }
 
+QLabel#faultTechnician {
+    background-color: #fff7ed;
+    color: #7c2d12;
+    border: 1px solid #fdba74;
+    border-left: 4px solid #f97316;
+    border-radius: 6px;
+    padding: 7px 10px;
+}
+
+QPushButton#faultAction {
+    background-color: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
+    border-radius: 7px;
+    padding: 5px 12px;
+    font-weight: 600;
+}
+
+QPushButton#faultAction:hover {
+    background-color: #e0e7ff;
+    border-color: #818cf8;
+}
+
 /* ------------------------------------------------------------ firmware */
 
 QFrame#firmwareCard {
@@ -1221,6 +1244,19 @@ QWidget#sidebar QLabel#techBadge {
 }
 
 /* -------------------------------------------------------- developer mode */
+
+/* A cool teal tint: the operator sees at a glance that this is the mode
+ * for looking under the hood (exchanges, simulated printer), not the one
+ * for risky changes. */
+QWidget#centralWidget[developer="true"] {
+    background-color: #e3f4f1;
+}
+
+QWidget#sidebar[developer="true"] {
+    background-color: qlineargradient(x1:0, y1:0, x2:0.35, y2:1,
+        stop:0 #03100f, stop:0.55 #072523, stop:1 #0b3b36);
+    border-right: 2px solid #14b8a6;
+}
 
 QWidget#sidebar QLabel#devBadge {
     background-color: #0f766e;

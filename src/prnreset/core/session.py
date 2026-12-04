@@ -11,6 +11,7 @@ the only place where a write can happen.
 from __future__ import annotations
 
 import contextlib
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,7 @@ from prnreset.core.snmp import SnmpTransport
 from prnreset.core.tcp import TcpTransport
 from prnreset.core.transport import Transport, TransportError
 from prnreset.core.usb import UsbTransport
+from prnreset.version import __version__
 
 __all__ = ["PrinterSession", "build_transport"]
 
@@ -49,7 +51,20 @@ def build_transport(
     device: DiscoveredDevice,
     manifest: PrinterManifest,
 ) -> Transport:
-    """Create the transport matching a discovered device."""
+    """Create the transport matching a discovered device.
+
+    Its traffic is journalled in memory for the developer console.
+    """
+    from prnreset.core.traffic import RecordingTransport
+
+    label = device.description or device.device_key
+    return RecordingTransport(_raw_transport(device, manifest), label)
+
+
+def _raw_transport(
+    device: DiscoveredDevice,
+    manifest: PrinterManifest,
+) -> Transport:
     if device.kind == "simulator":
         from prnreset.core.simulator import SimulatedEpsonPrinter
 
@@ -151,6 +166,10 @@ class PrinterSession:
     serial: str = ""
     #: Per-machine journal. Optional so that core tests do not write files.
     journal: PrinterJournal | None = None
+    #: The last diagnostic: written into every backup taken afterwards, so
+    #: a backup says what state the printer was in.
+    last_faults: FaultReport | None = None
+    last_faults_at: float = 0.0
 
     def __post_init__(self) -> None:
         self.bind_target()
@@ -254,7 +273,7 @@ class PrinterSession:
         the vendor cartridge warnings. It is an interface preference, not a
         write: it changes what the tool reports, never what the printer does.
         """
-        return read_faults(
+        report = read_faults(
             self.driver,
             self.transport,
             brand=self.manifest.brand,
@@ -262,6 +281,37 @@ class PrinterSession:
             model=self.manifest.model,
             ignore_cartridges=ignore_cartridges,
         )
+        previous = self.last_faults
+        self.last_faults = report
+        self.last_faults_at = time.time()
+        codes = [fault.code for fault in report.faults]
+        if previous is None or codes != [fault.code for fault in previous.faults]:
+            # The journal keeps each change of state, not every reading.
+            self._journal(
+                kind="diagnostic",
+                summary=(
+                    i18n.t(
+                        "journal.summary.diagnostic",
+                        count=len(codes),
+                        codes=", ".join(codes),
+                    )
+                    if codes
+                    else i18n.t("journal.summary.diagnostic_clean")
+                ),
+                details={"faults": [fault.summary() for fault in report.faults]},
+            )
+        return report
+
+    def faults_snapshot(self) -> dict[str, Any]:
+        """The last diagnostic, as a backup header keeps it."""
+        if self.last_faults is None:
+            return {}
+        return {
+            "faults": [fault.summary() for fault in self.last_faults.faults],
+            "faults_checked": time.strftime(
+                "%Y-%m-%dT%H:%M:%S", time.localtime(self.last_faults_at)
+            ),
+        }
 
     def firmware_info(self) -> FirmwareInfo:
         """Read the installed firmware revision and its official source."""
@@ -283,7 +333,7 @@ class PrinterSession:
 
     def take_backup(
         self,
-        tool_version: str = "0.1.0",
+        tool_version: str = __version__,
         *,
         event: str = "backup",
         label: str = "",
@@ -302,6 +352,8 @@ class PrinterSession:
             event=event,
             label=label,
         )
+        # The printer's state at that moment travels with the memory image.
+        self.backup.header.extra.update(self.faults_snapshot())
         if self.policy.audit:
             self.policy.audit.record(
                 action="backup",
@@ -328,7 +380,7 @@ class PrinterSession:
 
     def take_backup_file(
         self,
-        tool_version: str = "0.1.0",
+        tool_version: str = __version__,
         *,
         event: str = "backup",
         label: str = "",
@@ -363,7 +415,7 @@ class PrinterSession:
         *,
         allow_foreign: bool = False,
         physical_part_replaced: bool = False,
-        tool_version: str = "0.1.0",
+        tool_version: str = __version__,
     ) -> RestoreOutcome:
         """Write a dated maintenance-memory image back into the printer.
 
@@ -512,7 +564,7 @@ class PrinterSession:
         image_path: str | Path,
         *,
         expected_sha256: str = "",
-        tool_version: str = "0.1.0",
+        tool_version: str = __version__,
     ) -> RestoreOutcome:
         """Send a verified firmware image, when the model profile supports it.
 

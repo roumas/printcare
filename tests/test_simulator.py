@@ -71,6 +71,21 @@ def test_a_live_reset_only_changes_the_simulated_memory() -> None:
     assert again["main_waste"] == 87.0
 
 
+def test_a_backup_keeps_the_faults_of_the_last_diagnostic() -> None:
+    from prnreset.core.faults import lookup_code
+
+    session = _session(SafetyPolicy())
+    # Before any diagnostic, a backup does not pretend to know.
+    assert "faults" not in session.take_backup().header.extra
+
+    session.fault_report()
+    session.last_faults.faults.append(lookup_code("epson", "0x10")[0])  # type: ignore[union-attr]
+    header = session.take_backup().header
+    assert [f["code"] for f in header.extra["faults"]] == ["0x10"]
+    assert header.extra["faults"][0]["title"]["fr"]
+    assert header.extra["faults_checked"]
+
+
 def test_a_wrong_key_is_refused() -> None:
     printer = SimulatedEpsonPrinter()
     frame = build_frame(b"||", b"\x00\x00\x41\xbe\xa0\x30\x00")

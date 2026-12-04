@@ -39,6 +39,8 @@ COL_FIRMWARE = 3
 COL_EVENT = 4
 COL_SIZE = 5
 COL_DEVICE = 6
+#: The faults the printer reported when the backup was taken.
+COL_FAULTS = 7
 
 
 class BackupsPage(QWidget):
@@ -79,7 +81,7 @@ class BackupsPage(QWidget):
         toolbar.addStretch(1)
         layout.addLayout(toolbar)
 
-        self.table = QTableWidget(0, 7)
+        self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(
             [
                 i18n.t("backups.column.name"),
@@ -89,6 +91,7 @@ class BackupsPage(QWidget):
                 i18n.t("backups.column.event"),
                 i18n.t("backups.column.size"),
                 i18n.t("backups.column.device"),
+                i18n.t("backups.column.faults"),
             ]
         )
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -97,7 +100,15 @@ class BackupsPage(QWidget):
         self.table.verticalHeader().setVisible(False)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(COL_NAME, QHeaderView.Stretch)
-        for column in (COL_MODEL, COL_DATE, COL_FIRMWARE, COL_EVENT, COL_SIZE, COL_DEVICE):
+        for column in (
+            COL_MODEL,
+            COL_DATE,
+            COL_FIRMWARE,
+            COL_EVENT,
+            COL_SIZE,
+            COL_DEVICE,
+            COL_FAULTS,
+        ):
             header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
         layout.addWidget(self.table, 1)
 
@@ -146,8 +157,33 @@ class BackupsPage(QWidget):
             )
             self.table.setItem(row, COL_SIZE, QTableWidgetItem(str(len(backup.payload))))
             self.table.setItem(row, COL_DEVICE, QTableWidgetItem(backup.header.device_description))
+            self.table.setItem(row, COL_FAULTS, self._faults_item(backup))
         if self.table.rowCount() == 0:
             self.status.setText(i18n.t("backups.none"))
+
+    @staticmethod
+    def _faults_item(backup: Backup) -> QTableWidgetItem:
+        """What the printer reported when the backup was taken."""
+        faults = backup.header.extra.get("faults")
+        if faults is None:
+            item = QTableWidgetItem("—")
+            item.setToolTip(i18n.t("backups.faults_unknown"))
+            return item
+        if not faults:
+            return QTableWidgetItem(i18n.t("backups.faults_none"))
+        language = i18n.current_language()
+        lines = []
+        for fault in faults:
+            title = fault.get("title", {})
+            text = title.get(language) or title.get("en") or ""
+            lines.append(f"{fault.get('code', '')} — {text}".strip(" —"))
+        item = QTableWidgetItem(", ".join(str(f.get("code", "")) for f in faults))
+        item.setToolTip(
+            i18n.t("backups.faults_tip", checked=backup.header.extra.get("faults_checked", ""))
+            + "\n"
+            + "\n".join(lines)
+        )
+        return item
 
     def _event_label(self, event: str) -> str:
         if not event:

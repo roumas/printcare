@@ -212,6 +212,11 @@ class WelcomePage(QWidget):
         self.tech_switch.setToolTip(i18n.t("tech.tooltip"))
         self.tech_switch.toggled.connect(self.main_window.set_technician_mode)
         text.addWidget(self.tech_switch)
+        self.dev_switch = QCheckBox(i18n.t("dev.switch"))
+        self.dev_switch.setObjectName("techSwitch")
+        self.dev_switch.setToolTip(i18n.t("dev.tooltip"))
+        self.dev_switch.toggled.connect(self.main_window.set_developer_mode)
+        text.addWidget(self.dev_switch)
 
         text.addStretch(3)
 
@@ -223,6 +228,7 @@ class WelcomePage(QWidget):
             self.stats_host,
             self.actions_host,
             self.tech_switch,
+            self.dev_switch,
         ]
 
     def _stat(self, layout: QHBoxLayout, key: str) -> QLabel:
@@ -256,6 +262,9 @@ class WelcomePage(QWidget):
         self.tech_switch.blockSignals(True)
         self.tech_switch.setChecked(self.main_window.technician_mode)
         self.tech_switch.blockSignals(False)
+        self.dev_switch.blockSignals(True)
+        self.dev_switch.setChecked(bool(getattr(self.main_window, "developer_mode", False)))
+        self.dev_switch.blockSignals(False)
 
     # ------------------------------------------------------------- intro
 
@@ -336,12 +345,13 @@ class WelcomePage(QWidget):
 
     def _paint_background(self, painter: QPainter, rect: QRectF, t: float) -> None:
         shift = 0.5 + 0.5 * math.sin(t * 0.15)
-        technician = bool(getattr(self.main_window, "technician_mode", False))
-        # In technician mode the page turns warm, like the rest of the
-        # window: amber and copper instead of indigo.
-        stops = (
-            ("#120a03", "#2b1708", "#5a2d0c") if technician else ("#070b1a", "#151a3a", "#2a1d5c")
-        )
+        mode = str(getattr(self.main_window, "color_mode", "normal"))
+        # Each mode has its colour, like the rest of the window: indigo for
+        # normal, amber and copper for technician, teal for developer.
+        stops, colors = {
+            "technician": (("#120a03", "#2b1708", "#5a2d0c"), ("#f59e0b", "#ef4444", "#fbbf24")),
+            "developer": (("#02100f", "#06302c", "#0c4a44"), ("#14b8a6", "#22d3ee", "#34d399")),
+        }.get(mode, (("#070b1a", "#151a3a", "#2a1d5c"), ("#6366f1", "#14b8a6", "#a855f7")))
         gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
         gradient.setColorAt(0.0, QColor(stops[0]))
         gradient.setColorAt(0.45 + 0.1 * shift, QColor(stops[1]))
@@ -349,9 +359,6 @@ class WelcomePage(QWidget):
         painter.fillRect(rect, gradient)
 
         # Three soft lights drifting on slow, different orbits.
-        colors = (
-            ("#f59e0b", "#ef4444", "#fbbf24") if technician else ("#6366f1", "#14b8a6", "#a855f7")
-        )
         blobs = (
             (colors[0], 0.25, 0.30, 0.42, 0.11, 0.0),
             (colors[1], 0.80, 0.75, 0.38, 0.08, 2.1),

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "prnreset"
-version = "0.1.0"
+version = "0.2.0"
 description = "Unified maintenance-counter service for printers (inkjet waste pads + laser kits)"
 readme = "README.md"
 requires-python = ">=3.11"

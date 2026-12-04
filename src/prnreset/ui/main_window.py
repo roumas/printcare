@@ -123,6 +123,11 @@ class MainWindow(QMainWindow):
         self.policy.confirmation = self._confirm_write
         #: Settings that survive a restart (never the safety mode).
         self.preferences: Preferences = load_preferences()
+        # Every launch starts in normal mode: the technician and developer
+        # modes are switched on deliberately, each time, never inherited
+        # from the last session.
+        self.preferences.technician_mode = False
+        self.preferences.developer_mode = False
         #: One journal per physical machine, shared by every page.
         self.journal = PrinterJournal()
         #: The registered printers, one folder each.
@@ -321,6 +326,12 @@ class MainWindow(QMainWindow):
         self.tech_switch.setCursor(Qt.CursorShape.PointingHandCursor)
         self.tech_switch.toggled.connect(self.set_technician_mode)
         layout.addWidget(self.tech_switch)
+        self.dev_switch = QCheckBox(i18n.t("dev.switch"))
+        self.dev_switch.setObjectName("techSwitch")
+        self.dev_switch.setToolTip(i18n.t("dev.tooltip"))
+        self.dev_switch.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dev_switch.toggled.connect(self.set_developer_mode)
+        layout.addWidget(self.dev_switch)
         layout.addSpacing(6)
 
         version = QLabel(
@@ -486,10 +497,15 @@ class MainWindow(QMainWindow):
 
     def _apply_developer_mode(self) -> None:
         enabled = self.developer_mode
-        if self.dev_action.isChecked() != enabled:
-            self.dev_action.blockSignals(True)
-            self.dev_action.setChecked(enabled)
-            self.dev_action.blockSignals(False)
+        for widget in (
+            self.dev_action,
+            self.dev_switch,
+            getattr(self.welcome_page, "dev_switch", None),
+        ):
+            if widget is not None and widget.isChecked() != enabled:
+                widget.blockSignals(True)
+                widget.setChecked(enabled)
+                widget.blockSignals(False)
         for action in self._dev_actions:
             action.setVisible(enabled)
         for row in range(self.nav.count()):
@@ -499,24 +515,46 @@ class MainWindow(QMainWindow):
             if key in DEVELOPER_PAGES or section == "nav.group.developer":
                 self.nav.setRowHidden(row, not enabled)
         self.dev_badge.setVisible(enabled)
+        self.brand_tagline.setVisible(not (enabled or self.technician_mode))
+        self._apply_mode_colors()
+        self._update_safety_banner()
         if not enabled and self.current_page_key() in DEVELOPER_PAGES:
             self._go_home()
+
+    @property
+    def color_mode(self) -> str:
+        """The colour of the window: ``normal``, ``technician`` or ``developer``.
+
+        Each mode has its own colour, so the operator always knows where
+        they are: indigo for normal, amber for technician, teal for
+        developer. With both modes on, amber wins: it is the one that
+        warns of changes that carry a risk.
+        """
+        if self.technician_mode:
+            return "technician"
+        if self.developer_mode:
+            return "developer"
+        return "normal"
+
+    def _apply_mode_colors(self) -> None:
+        mode = self.color_mode
+        for widget in (self.centralWidget(), self.sidebar):
+            if widget is not None:
+                widget.setProperty("technician", mode == "technician")
+                widget.setProperty("developer", mode == "developer")
+                widget.style().unpolish(widget)
+                widget.style().polish(widget)
+                widget.update()
+        self.welcome_page.update()
 
     def _apply_technician_mode(self) -> None:
         enabled = self.technician_mode
         if not enabled and not self.policy.dry_run:
             # Leaving the technician mode never leaves live mode armed.
             self.policy.disarm()
-        # A warm tint on the whole window: the operator sees at a glance
-        # that this mode can lead to risky changes.
-        for widget in (self.centralWidget(), self.sidebar):
-            if widget is not None:
-                widget.setProperty("technician", enabled)
-                widget.style().unpolish(widget)
-                widget.style().polish(widget)
-                widget.update()
+        self._apply_mode_colors()
         self.tech_badge.setVisible(enabled)
-        self.brand_tagline.setVisible(not enabled)  # room for the badge
+        self.brand_tagline.setVisible(not (enabled or self.developer_mode))  # room for the badges
         for widget in (self.tech_switch, getattr(self, "tech_action", None)):
             if widget is not None and widget.isChecked() != enabled:
                 widget.blockSignals(True)
@@ -533,6 +571,8 @@ class MainWindow(QMainWindow):
             hidden = (key in TECHNICIAN_PAGES) or (section == "nav.group.technician")
             self.nav.setRowHidden(row, hidden and not enabled)
         self.welcome_page.refresh()
+        # The technician notes of the faults appear or disappear.
+        self.troubleshoot_page.redraw()
         self._update_safety_banner()
         if not enabled and self.current_page_key() in TECHNICIAN_PAGES:
             self._go_home()

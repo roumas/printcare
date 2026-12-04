@@ -48,6 +48,7 @@ ICONS = {
     "roller_cleaning": "⚙️",
     "paper_jam": "📄",
     "toner_drum": "🖨️",
+    "compatible_cartridges": "🔄",
 }
 
 

@@ -104,7 +104,7 @@ def test_the_epson_snmp_lane_carries_the_vendor_protocol() -> None:
         extra={"host": "192.168.0.40"},
     )
     session = _session(device, "XP-700 Series")
-    assert isinstance(session.transport, EpsonCtrlSnmpTransport)
+    assert isinstance(session.transport.inner, EpsonCtrlSnmpTransport)
 
 
 def test_the_generic_snmp_lane_carries_the_mib() -> None:
@@ -117,7 +117,7 @@ def test_the_generic_snmp_lane_carries_the_mib() -> None:
         extra={"host": "192.168.0.50"},
     )
     session = _session(device, "kyocera.ecosys-m2040dn")
-    assert isinstance(session.transport, SnmpTransport)
+    assert isinstance(session.transport.inner, SnmpTransport)
 
 
 def test_the_epson_never_goes_through_raw_tcp() -> None:

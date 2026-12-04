@@ -845,6 +845,64 @@ def test_technician_pages_are_hidden_until_technician_mode(isolated_data, app) -
         window.close()
 
 
+def test_every_launch_starts_in_normal_mode(isolated_data, app) -> None:
+    from prnreset.core.preferences import load_preferences, save_preferences
+
+    prefs = load_preferences()
+    prefs.technician_mode = True
+    prefs.developer_mode = True
+    save_preferences(prefs)
+
+    window = MainWindow()
+    try:
+        assert not window.technician_mode
+        assert not window.developer_mode
+        assert not window.tech_switch.isChecked()
+        assert not window.dev_badge.isVisibleTo(window)
+        assert window.current_page_key() == "welcome"
+    finally:
+        window.close()
+
+
+def test_the_developer_switches_stay_in_step(isolated_data, app) -> None:
+    window = MainWindow()
+    try:
+        window.dev_switch.setChecked(True)
+        assert window.developer_mode
+        assert window.dev_action.isChecked()
+        assert window.welcome_page.dev_switch.isChecked()
+        assert window.dev_badge.isVisibleTo(window)
+
+        window.welcome_page.dev_switch.setChecked(False)
+        assert not window.developer_mode
+        assert not window.dev_switch.isChecked()
+        assert not window.dev_action.isChecked()
+    finally:
+        window.close()
+
+
+def test_each_mode_has_its_own_colour(window) -> None:
+    def state() -> tuple[str, object, object, str]:
+        central = window.centralWidget()
+        return (
+            window.color_mode,
+            central.property("technician"),
+            central.property("developer"),
+            window.safety_banner.state_label.text(),
+        )
+
+    assert state() == ("normal", False, False, i18n.t("banner.dry_run"))
+    _developer(window, True)
+    assert state() == ("developer", False, True, i18n.t("banner.dev_dry_run"))
+    assert window.sidebar.property("developer") is True
+    # Both on: amber wins, it is the one that warns of risky changes.
+    _technician(window, True)
+    assert state() == ("technician", True, False, i18n.t("banner.tech_dry_run"))
+    _technician(window, False)
+    _developer(window, False)
+    assert state()[0] == "normal"
+
+
 def test_the_navigation_headers_cannot_be_selected(window) -> None:
     from PySide6.QtCore import Qt
 
@@ -1225,5 +1283,53 @@ def test_the_simulated_printer_connects_from_the_developer_page(
     assert window.current_device_key == "simulator:ET-2750"
     window.developer_page.refresh_traffic()
     assert "« || »" in window.developer_page.traffic_view.toPlainText()
+    assert "simulator:ET-2750" in window.developer_page.active_label.text()
     _developer(window, False)
+    reset_simulated_memory()
+
+
+def test_a_fault_leads_to_its_fix_and_its_backup(window, tmp_path, monkeypatch) -> None:
+    from prnreset.core.backup import Backup
+    from prnreset.core.paths import backups_dir
+    from prnreset.core.simulator import reset_simulated_memory, simulated_device
+    from prnreset.ui.pages.backups_page import COL_FAULTS
+
+    monkeypatch.setenv("PRNRESET_DATA_DIR", str(tmp_path))
+    reset_simulated_memory()
+    detect = window.detect_page
+    detect.devices = [simulated_device()]
+    detect._populate()
+    detect.table.selectRow(0)
+    detect.connect_selected()
+    page = window.troubleshoot_page
+    assert page.backup_button.isEnabled()
+    assert page.lookup_brand.currentData() == "epson"
+
+    # The code search, with its actions; the technician note only in that mode.
+    page.lookup_brand.setCurrentIndex(page.lookup_brand.findData("canon"))
+    page.lookup_input.setText("5B00")
+    page.lookup()
+    card = page.lookup_layout.itemAt(0).widget()
+    assert len(card.action_buttons) == 3
+    assert card.technician_label is None
+    _technician(window, True)
+    page.redraw()
+    card = page.lookup_layout.itemAt(0).widget()
+    assert card.technician_label is not None
+    _technician(window, False)
+
+    # The guide button opens the guide.
+    card.action_buttons[1].click()
+    assert window.current_page_key() == "maintenance"
+    assert window.maintenance_page._guide.id == "waste_pads"
+
+    # A backup from the diagnostic keeps the state of the printer.
+    page.save_backup()
+    (path,) = backups_dir().glob("*.prnbak")
+    backup = Backup.read(path)
+    assert backup.header.event == "diagnostic"
+    assert backup.header.extra["faults"] == []
+    assert i18n.t("troubleshoot.backup_faults_none") in page.backup_info.text()
+    window.backups_page.refresh()
+    assert window.backups_page.table.item(0, COL_FAULTS).text()
     reset_simulated_memory()

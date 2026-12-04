@@ -77,7 +77,17 @@ class SafetyBanner(QFrame):
         * live mode armed: writes reach the printer.
         """
         device_key = self._device_key()
-        if self.policy.dry_run and not self._technician():
+        developer = bool(getattr(self._window, "developer_mode", False))
+        if self.policy.dry_run and not self._technician() and developer:
+            # Developer mode: its own colour, and still nothing written.
+            self.state_label.setText(i18n.t("banner.dev_dry_run"))
+            self.state_label.setStyleSheet("color: #99f6e4; font-weight: 800;")
+            self.toggle_button.setVisible(False)
+            self.setStyleSheet(
+                "QFrame#safetyBanner { background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,"
+                " stop:0 #042f2e, stop:1 #115e59); border-bottom: 2px solid #2dd4bf; }"
+            )
+        elif self.policy.dry_run and not self._technician():
             self.state_label.setText(i18n.t("banner.dry_run"))
             self.state_label.setStyleSheet("color: #a5b4fc; font-weight: 700;")
             self.toggle_button.setVisible(False)

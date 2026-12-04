@@ -537,6 +537,82 @@ def _toner(painter: QPainter, t: float) -> None:
         _check(painter, QPointF(320, 70), 12)
 
 
+def _cartridge(painter: QPainter, t: float) -> None:
+    """A compatible cartridge clicks into the carriage; its chip is read,
+    the printer asks once, OK is pressed, and it prints."""
+    period = 7.5
+    p = (t % period) / period
+    painter.setPen(Qt.PenStyle.NoPen)
+    # Printer body and the carriage rail.
+    painter.setBrush(BODY)
+    painter.drawRoundedRect(QRectF(40, 120, 260, 80), 14, 14)
+    painter.setBrush(METAL)
+    painter.drawRect(QRectF(52, 112, 236, 8))
+    # The carriage with four slots.
+    painter.setBrush(QColor("#1e293b"))
+    painter.drawRoundedRect(QRectF(90, 60, 168, 62), 8, 8)
+    colors = (INKS[3], INKS[0], INKS[1], INKS[2])
+    for index, color in enumerate(colors):
+        x = 98 + index * 40
+        if index == 0:
+            continue  # the new cartridge, drawn below
+        painter.setBrush(color)
+        painter.drawRoundedRect(QRectF(x, 66, 32, 50), 5, 5)
+        painter.setBrush(QColor(255, 255, 255, 60))
+        painter.drawRect(QRectF(x + 5, 70, 5, 40))
+    # The compatible cartridge comes down into the first slot.
+    down = _span(p, 0.04, 0.24)
+    y = _lerp(-60, 66, down)
+    # A light outline keeps the black cartridge visible on the dark scene.
+    painter.setPen(QPen(QColor("#94a3b8"), 1.5))
+    painter.setBrush(QColor("#111827"))
+    painter.drawRoundedRect(QRectF(98, y, 32, 50), 5, 5)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(255, 255, 255, 60))
+    painter.drawRect(QRectF(103, y + 4, 5, 40))
+    # Its chip: gold, glowing while it is read.
+    reading = 0.26 <= p <= 0.4
+    glow = 0.5 + 0.5 * math.sin(t * 14) if reading else 0.0
+    painter.setBrush(QColor("#d4a017"))
+    painter.drawRect(QRectF(118, y + 30, 9, 12))
+    if reading:
+        painter.setBrush(QColor(250, 204, 21, int(110 * glow)))
+        painter.drawEllipse(QPointF(122.5, y + 36), 14, 14)
+    # The panel: a question, the OK button pressed, then a check.
+    painter.setBrush(QColor("#0f172a"))
+    panel = QRectF(310, 40, 76, 58)
+    painter.drawRoundedRect(panel, 8, 8)
+    asking = 0.42 <= p < 0.7
+    if asking:
+        _alert(painter, QPointF(348, 62), 12, _span(p, 0.42, 0.48))
+    button = QRectF(326, 108, 44, 22)
+    pressed = 0.6 <= p < 0.68
+    painter.setBrush(QColor("#22c55e") if pressed else QColor("#475569"))
+    painter.drawRoundedRect(button.adjusted(0, 2 if pressed else 0, 0, 0), 6, 6)
+    painter.setPen(QPen(QColor("#f8fafc"), 2))
+    painter.drawText(button, Qt.AlignmentFlag.AlignCenter, "OK")
+    painter.setPen(Qt.PenStyle.NoPen)
+    if 0.52 <= p < 0.68:
+        # A finger comes to press OK.
+        reach = _span(p, 0.52, 0.6)
+        painter.setBrush(QColor("#fcd9b6"))
+        tip = QPointF(_lerp(392, 352, reach), _lerp(170, 124, reach))
+        painter.drawEllipse(tip, 7, 7)
+        painter.drawRoundedRect(QRectF(tip.x() - 6, tip.y(), 12, 34), 6, 6)
+    if p >= 0.7:
+        _check(painter, QPointF(348, 69), 14, _span(p, 0.7, 0.75))
+        # And it prints.
+        out = _span(p, 0.74, 0.95)
+        sheet = QRectF(120, 170 + out * 14, 110, 26 + out * 18)
+        _paper(painter, sheet)
+        for line, color in enumerate(INKS):
+            if out * 4 > line:
+                painter.setBrush(color)
+                painter.drawRect(
+                    QRectF(130, sheet.y() + 8 + line * 7, 90 * min(1.0, out * 4 - line), 4)
+                )
+
+
 def _idle(painter: QPainter, t: float) -> None:
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(BODY)
@@ -555,6 +631,7 @@ ANIMATIONS: dict[str, Callable[[QPainter, float], None]] = {
     "roller": _roller,
     "paper_jam": _paper_jam,
     "toner": _toner,
+    "cartridge": _cartridge,
 }
 
 

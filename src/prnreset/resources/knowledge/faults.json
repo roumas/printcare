@@ -9,7 +9,14 @@
       { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
       { "fr": "Notez le code affiché et consultez le manuel du modèle : certains codes fatals imposent un retour atelier.", "en": "Note the displayed code and check the model manual: some fatal codes require a repair centre." }
     ],
-    "severity": "danger"
+    "severity": "danger",
+    "actions": [
+      { "type": "backup" }
+    ],
+    "technician": {
+      "fr": "Erreur fatale du mécanisme. Le plus souvent : chariot bloqué (objet, papier, bande de l'encodeur du chariot sale ou sortie de son guide), moteur ou roue codeuse d'avance papier, plus rarement tête en court-circuit ou carte principale. Contrôlez à la main que le chariot coulisse librement, nettoyez la bande transparente de l'encodeur avec un chiffon sec, vérifiez la roue codeuse sur le côté de l'axe d'avance. Le panneau de certains modèles affiche un code plus précis : notez-le dans le journal.",
+      "en": "Fatal mechanism error. Most often: carriage blocked (object, paper, dirty carriage encoder strip or strip out of its guide), paper feed motor or encoder wheel, more rarely a shorted head or the main board. Check by hand that the carriage slides freely, clean the clear encoder strip with a dry cloth, check the encoder wheel beside the feed shaft. The panel of some models shows a more precise code: note it in the journal."
+    }
   },
   "epson.err.0x01": {
     "title": { "fr": "Autre interface sélectionnée", "en": "Another interface is selected" },
@@ -46,7 +53,10 @@
       { "fr": "Vérifiez l'arrière de l'appareil et le bac d'alimentation.", "en": "Check the back of the device and the paper tray." },
       { "fr": "Relancez une impression après avoir refermé tous les capots.", "en": "Restart a print job after closing every cover." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "paper_jam" }
+    ]
   },
   "epson.err.0x05": {
     "title": { "fr": "Encre épuisée", "en": "Ink out" },
@@ -58,7 +68,11 @@
       { "fr": "Remplacez la cartouche signalée par une cartouche du bon modèle.", "en": "Replace the reported cartridge with one of the correct model." },
       { "fr": "Vérifiez que le film de protection a été retiré et que la cartouche est bien encliquetée.", "en": "Check that the protective film has been removed and the cartridge is properly seated." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "ink_refill" },
+      { "type": "guide", "target": "compatible_cartridges" }
+    ]
   },
   "epson.err.0x06": {
     "title": { "fr": "Papier absent", "en": "Paper out" },
@@ -95,7 +109,16 @@
       { "fr": "Utilisez l'onglet Compteurs pour lire la mémoire, puis réinitialisez avec le mode réel armé et la case de remplacement cochée.", "en": "Use the Counters tab to read the memory, then reset with live mode armed and the replacement box ticked." },
       { "fr": "Déposez le tampon usagé en déchetterie : l'encre de nettoyage est un déchet à part.", "en": "Take the used pad to a recycling centre: cleaning ink is separate waste." }
     ],
-    "severity": "danger"
+    "severity": "danger",
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" },
+      { "type": "backup" }
+    ],
+    "technician": {
+      "fr": "Le compteur est en EEPROM (les cellules que PrintCare lit sur la page Compteurs). Procédure : 1) sauvegarde de la mémoire ; 2) remplacement des tampons (bas du châssis) ou pose d'un réservoir externe ; 3) remise à zéro du compteur principal et, s'il existe, du compteur sans bordure, en mode technicien, mode réel armé. Ne remettez jamais à zéro sans changer les tampons : l'encre déborderait sur la carte et l'alimentation.",
+      "en": "The counter lives in EEPROM (the cells PrintCare reads on the Counters page). Procedure: 1) back the memory up; 2) replace the pads (bottom of the chassis) or fit an external tank; 3) reset the main counter and, when present, the borderless one, in technician mode with live mode armed. Never reset without changing the pads: the ink would overflow onto the board and the power supply."
+    }
   },
   "epson.err.0x11": {
     "title": { "fr": "Position d'arrachage", "en": "Tear-off position" },
@@ -118,7 +141,10 @@
       { "fr": "Retirez les feuilles coincées et déramez le papier.", "en": "Remove the jammed sheets and fan the paper." },
       { "fr": "Réduisez la pile dans le bac.", "en": "Reduce the stack height in the tray." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "roller_cleaning" }
+    ]
   },
   "epson.err.0x1a": {
     "title": { "fr": "Capot des cartouches ouvert", "en": "Cartridge cover open" },
@@ -141,7 +167,10 @@
       { "fr": "Réinstallez la cartouche de maintenance jusqu'au clic.", "en": "Reinstall the maintenance cartridge until it clicks." },
       { "fr": "Vérifiez que la puce de la cartouche est propre et sèche.", "en": "Check that the cartridge chip is clean and dry." }
     ],
-    "severity": "danger"
+    "severity": "danger",
+    "actions": [
+      { "type": "guide", "target": "waste_pads" }
+    ]
   },
   "epson.err.0x25": {
     "title": { "fr": "Capot arrière ouvert", "en": "Rear cover open" },
@@ -209,7 +238,15 @@
       { "fr": "Lancez un nettoyage des têtes depuis l'utilitaire du fabricant.", "en": "Run a printhead cleaning from the manufacturer utility." },
       { "fr": "Vérifiez l'état des cartouches et du bac de maintenance dans l'onglet Compteurs.", "en": "Check the cartridges and the maintenance tank on the Counters tab." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" }
+    ],
+    "technician": {
+      "fr": "Sur la plupart des modèles, ce code accompagne un compteur d'encre usagée proche de sa limite. Lisez les compteurs : si l'un d'eux est au maximum, procédez comme pour le débordement d'encre usagée (sauvegarde, tampons, remise à zéro).",
+      "en": "On most models this code comes with a waste-ink counter near its limit. Read the counters: if one is at its maximum, proceed as for the waste-ink overflow (backup, pads, reset)."
+    }
   },
   "epson.err.0x47": {
     "title": { "fr": "Impression désactivée", "en": "Printing disabled" },
@@ -221,7 +258,15 @@
       { "fr": "Corrigez d'abord l'erreur d'origine affichée sur l'écran de l'imprimante.", "en": "First fix the original error shown on the printer display." },
       { "fr": "Redémarrez l'imprimante après correction.", "en": "Restart the printer after fixing it." }
     ],
-    "severity": "danger"
+    "severity": "danger",
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "backup" }
+    ],
+    "technician": {
+      "fr": "Verrouillage après une erreur grave non traitée (débordement, erreur fatale). Lisez les compteurs et l'historique du journal ; une fois la cause traitée et le compteur remis à zéro, éteindre puis rallumer lève le verrou.",
+      "en": "Lock after an untreated serious error (overflow, fatal error). Read the counters and the journal history; once the cause is treated and the counter reset, switching off and on lifts the lock."
+    }
   },
   "epson.err.0x4a": {
     "title": { "fr": "Bac de maintenance presque plein", "en": "Maintenance tank nearly full" },
@@ -233,7 +278,11 @@
       { "fr": "Prévoyez le remplacement du bac de maintenance.", "en": "Plan the replacement of the maintenance tank." },
       { "fr": "Ne réinitialisez le compteur qu'après le remplacement physique.", "en": "Only reset the counter after the physical replacement." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" }
+    ]
   },
   "epson.err.0x4b": {
     "title": { "fr": "Pilote incompatible", "en": "Driver mismatch" },
@@ -269,7 +318,11 @@
     "solutions": [
       { "fr": "Remplacez la cartouche signalée avant une impression importante.", "en": "Replace the reported cartridge before an important print job." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "ink_refill" },
+      { "type": "guide", "target": "compatible_cartridges" }
+    ]
   },
   "epson.warn.cleaning_disabled": {
     "title": { "fr": "Nettoyage désactivé", "en": "Cleaning disabled" },
@@ -280,7 +333,15 @@
     "solutions": [
       { "fr": "Remplacez la cartouche concernée, puis relancez un nettoyage.", "en": "Replace the affected cartridge, then run a cleaning again." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" }
+    ],
+    "technician": {
+      "fr": "Le nettoyage est bloqué quand le compteur d'encre usagée est presque plein ou l'encre trop basse : chaque nettoyage envoie de l'encre dans les tampons. Vérifiez les compteurs et les niveaux avant tout.",
+      "en": "Cleaning is blocked when the waste-ink counter is nearly full or the ink too low: every cleaning sends ink to the pads. Check the counters and the levels first."
+    }
   },
   "epson.warn.black_print_mode": {
     "title": { "fr": "Mode impression noir", "en": "Black print mode" },
@@ -327,7 +388,10 @@
       { "fr": "Vérifiez les bacs, le chargeur et l'unité recto-verso.", "en": "Check the trays, the feeder and the duplex unit." },
       { "fr": "Refermez tous les capots puis relancez le travail.", "en": "Close every cover then restart the job." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "paper_jam" }
+    ]
   },
   "generic.paper": {
     "title": { "fr": "Papier absent ou format incorrect", "en": "Paper out or wrong size" },
@@ -339,7 +403,10 @@
       { "fr": "Rechargez le bac et alignez les butées sur le format chargé.", "en": "Reload the tray and align the guides with the loaded size." },
       { "fr": "Sélectionnez le bon bac et le bon format dans le pilote.", "en": "Select the correct tray and size in the driver." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "roller_cleaning" }
+    ]
   },
   "generic.cover": {
     "title": { "fr": "Capot ou trappe ouvert", "en": "Cover or door open" },
@@ -363,7 +430,11 @@
       { "fr": "Remplacez le toner, la cartouche ou le kit concerné.", "en": "Replace the toner, cartridge or kit concerned." },
       { "fr": "Vérifiez que le consommable est bien encliqueté et reconnu.", "en": "Check that the consumable is properly seated and recognised." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "toner_drum" },
+      { "type": "guide", "target": "compatible_cartridges" }
+    ]
   },
   "generic.drum": {
     "title": { "fr": "Tambour ou unité d'image", "en": "Drum or imaging unit" },
@@ -375,7 +446,10 @@
       { "fr": "Remplacez le tambour ou l'unité d'image si la durée de vie est atteinte.", "en": "Replace the drum or imaging unit if its life is over." },
       { "fr": "Vérifiez que l'unité est correctement installée.", "en": "Check that the unit is correctly installed." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "toner_drum" }
+    ]
   },
   "generic.fuser": {
     "title": { "fr": "Four ou température", "en": "Fuser or temperature" },
@@ -387,7 +461,14 @@
       { "fr": "Laissez l'imprimante refroidir avant de la redémarrer.", "en": "Let the printer cool down before restarting it." },
       { "fr": "Si le message revient, le four ou son thermostat doit être contrôlé par un technicien.", "en": "If the message returns, the fuser or its thermostat needs a technician." }
     ],
-    "severity": "danger"
+    "severity": "danger",
+    "actions": [
+      { "type": "backup" }
+    ],
+    "technician": {
+      "fr": "Le four (unité de fusion) chauffe à 180-200 °C. Causes : lampe ou résistance coupée, thermistance défectueuse ou encrassée, thermostat (fusible thermique) ouvert, carte d'alimentation. Laissez refroidir 30 minutes avant d'intervenir ; la plupart des fabricants prévoient l'échange de l'unité de fusion complète.",
+      "en": "The fuser heats to 180-200 °C. Causes: broken lamp or heater, faulty or dirty thermistor, open thermostat (thermal fuse), power board. Let it cool for 30 minutes before working on it; most makers replace the whole fuser unit."
+    }
   },
   "generic.waste": {
     "title": { "fr": "Bac de maintenance ou encre usagée", "en": "Maintenance tank or waste ink" },
@@ -399,7 +480,12 @@
       { "fr": "Remplacez physiquement le bac ou le tampon avant toute réinitialisation.", "en": "Physically replace the tank or pad before any reset." },
       { "fr": "Déposez le consommable usagé en déchetterie.", "en": "Take the used consumable to a recycling centre." }
     ],
-    "severity": "danger"
+    "severity": "danger",
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" },
+      { "type": "backup" }
+    ]
   },
   "generic.memory": {
     "title": { "fr": "Mémoire insuffisante", "en": "Insufficient memory" },
@@ -436,7 +522,10 @@
       { "fr": "Redémarrez l'imprimante et relancez le travail.", "en": "Restart the printer and the job." },
       { "fr": "Si le code revient, consultez le manuel ou le support du fabricant.", "en": "If the code returns, check the manual or the manufacturer support." }
     ],
-    "severity": "caution"
+    "severity": "caution",
+    "actions": [
+      { "type": "backup" }
+    ]
   },
   "generic.unknown": {
     "title": { "fr": "Code d'erreur {code}", "en": "Error code {code}" },
@@ -450,5 +539,548 @@
       { "fr": "Redémarrez l'imprimante si le code apparaît sans cause visible.", "en": "Restart the printer if the code appears with no visible cause." }
     ],
     "severity": "caution"
+  },
+  "pjl.hardware": {
+    "title": { "fr": "Erreur matérielle (PJL {code})", "en": "Hardware error (PJL {code})" },
+    "cause": {
+      "fr": "L'imprimante signale une panne matérielle par le code PJL {code} : {detail}",
+      "en": "The printer reports a hardware failure with PJL code {code}: {detail}"
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Si le code revient, notez-le avec ce qui l'a précédé : il oriente la réparation.", "en": "If the code comes back, note it with what came before: it guides the repair." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Plage 50xxx de la référence PJL d'HP, codes les plus courants : 50000 panne matérielle générale, 50001 erreur ROM ou RAM, 50002 erreur RAM, 50003 erreur du four, 50004 détection du faisceau laser, 50005 scanner laser, 50006 ventilateur. Le numéro exact oriente vers la pièce.",
+      "en": "50xxx range of HP's PJL reference, most common codes: 50000 general hardware failure, 50001 ROM or RAM error, 50002 RAM error, 50003 fuser error, 50004 laser beam detect, 50005 laser scanner, 50006 fan. The exact number points to the part."
+    },
+    "actions": [
+      { "type": "backup" }
+    ]
+  },
+  "canon.code.1300": {
+    "title": { "fr": "Canon 1300 : bourrage papier", "en": "Canon 1300: paper jam" },
+    "cause": {
+      "fr": "Une feuille est coincée dans le chemin papier.",
+      "en": "A sheet is stuck in the paper path."
+    },
+    "solutions": [
+      { "fr": "Retirez la feuille lentement, dans le sens de sa sortie.", "en": "Pull the sheet out slowly, in the direction it travels." },
+      { "fr": "Vérifiez qu'aucun morceau de papier n'est resté à l'intérieur.", "en": "Check that no piece of paper is left inside." }
+    ],
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "paper_jam" }
+    ]
+  },
+  "canon.code.1401": {
+    "title": { "fr": "Canon 1401 : tête d'impression non reconnue", "en": "Canon 1401: printhead not recognised" },
+    "cause": {
+      "fr": "La tête d'impression n'est pas détectée : mal installée, contacts sales ou tête défectueuse.",
+      "en": "The printhead is not detected: badly fitted, dirty contacts or a faulty head."
+    },
+    "solutions": [
+      { "fr": "Retirez la tête puis réinstallez-la en la verrouillant bien.", "en": "Take the head out, then fit it again and lock it firmly." },
+      { "fr": "Essuyez ses contacts avec un chiffon sec non pelucheux.", "en": "Wipe its contacts with a dry lint-free cloth." },
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Contrôlez les contacts du chariot (broches pliées, traces d'encre) et la nappe du chariot, puis essayez une tête connue bonne. Si l'erreur persiste avec une autre tête : nappe ou carte principale.",
+      "en": "Check the carriage contacts (bent pins, ink traces) and the carriage cable, then try a head known to be good. If the error stays with another head: cable or main board."
+    }
+  },
+  "canon.code.1600": {
+    "title": { "fr": "Canon 1600 : encre épuisée", "en": "Canon 1600: ink has run out" },
+    "cause": {
+      "fr": "Une cartouche est vide ou n'est plus suivie par l'imprimante.",
+      "en": "A cartridge is empty or no longer tracked by the printer."
+    },
+    "solutions": [
+      { "fr": "Remplacez la cartouche indiquée.", "en": "Replace the cartridge shown." },
+      { "fr": "Avec une cartouche compatible ou rechargée, maintenez la touche Stop/Reprise 5 à 10 secondes pour continuer.", "en": "With a compatible or refilled cartridge, hold Stop/Resume for 5 to 10 seconds to go on." }
+    ],
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "ink_refill" },
+      { "type": "guide", "target": "compatible_cartridges" }
+    ]
+  },
+  "canon.code.1700": {
+    "title": { "fr": "Canon 1700 : absorbeur d'encre presque plein", "en": "Canon 1700: ink absorber almost full" },
+    "cause": {
+      "fr": "Le compteur d'encre usagée approche de sa limite. L'imprimante peut encore imprimer un temps.",
+      "en": "The waste-ink counter is nearing its limit. The printer can still print for a while."
+    },
+    "solutions": [
+      { "fr": "Appuyez sur OK ou Stop pour continuer à imprimer.", "en": "Press OK or Stop to keep printing." },
+      { "fr": "Prévoyez le remplacement des absorbeurs.", "en": "Plan the replacement of the absorbers." }
+    ],
+    "severity": "caution",
+    "technician": {
+      "fr": "Compteur d'encre usagée en EEPROM. Sauvegardez la mémoire maintenant : à 5B00, l'imprimante sera bloquée. Remplacement des absorbeurs (bas du châssis) puis remise à zéro en mode service Canon.",
+      "en": "Waste-ink counter in EEPROM. Back the memory up now: at 5B00 the printer will be blocked. Replace the absorbers (bottom of the chassis), then reset in Canon service mode."
+    },
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" },
+      { "type": "backup" }
+    ]
+  },
+  "canon.code.5100": {
+    "title": { "fr": "Canon 5100 : erreur du chariot", "en": "Canon 5100: carriage error" },
+    "cause": {
+      "fr": "Le chariot de la tête ne se déplace pas normalement : papier ou objet coincé, bande de l'encodeur sale, chariot freiné.",
+      "en": "The head carriage does not move normally: paper or object stuck, dirty encoder strip, carriage dragging."
+    },
+    "solutions": [
+      { "fr": "Retirez tout papier ou objet sur le trajet du chariot.", "en": "Remove any paper or object on the carriage path." },
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Vérifiez à la main la course du chariot, la propreté de la bande d'encodeur (« timing strip ») et de la courroie, le moteur du chariot. Une graisse sèche sur la tige de guidage freine le chariot : nettoyez et regraissez légèrement.",
+      "en": "Check the carriage travel by hand, the cleanliness of the encoder strip (\"timing strip\") and belt, the carriage motor. Dry grease on the guide rod drags the carriage: clean and grease it lightly."
+    },
+    "actions": [
+      { "type": "guide", "target": "paper_jam" }
+    ]
+  },
+  "canon.code.5200": {
+    "title": { "fr": "Canon 5200 : surchauffe de la tête", "en": "Canon 5200: printhead overheating" },
+    "cause": {
+      "fr": "La tête a chauffé anormalement, souvent en imprimant avec une couleur vide ou des buses bouchées.",
+      "en": "The head overheated, often by printing with an empty colour or clogged nozzles."
+    },
+    "solutions": [
+      { "fr": "Remplacez les cartouches vides, éteignez et laissez refroidir.", "en": "Replace the empty cartridges, switch off and let it cool." },
+      { "fr": "Faites un test des buses puis un nettoyage.", "en": "Run a nozzle check, then a cleaning." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Imprimer à sec détruit les résistances de la tête. Contrôlez les niveaux et le test des buses ; une tête endommagée se remplace. Vérifiez aussi l'oxydation des contacts.",
+      "en": "Printing dry destroys the head's heaters. Check the levels and the nozzle check; a damaged head is replaced. Also check the contacts for oxidation."
+    },
+    "actions": [
+      { "type": "guide", "target": "nozzle_check" },
+      { "type": "guide", "target": "head_cleaning" }
+    ]
+  },
+  "canon.code.6000": {
+    "title": { "fr": "Canon 6000 : erreur d'avance papier", "en": "Canon 6000: paper feed error" },
+    "cause": {
+      "fr": "Le mécanisme d'avance papier détecte un blocage : papier ou objet dans le chemin, capot ou bac mal positionné.",
+      "en": "The paper feed detects an obstruction: paper or object in the path, cover or tray out of place."
+    },
+    "solutions": [
+      { "fr": "Retirez le papier et vérifiez le chemin papier.", "en": "Remove the paper and check the paper path." },
+      { "fr": "Ouvrez puis refermez complètement le bac de sortie.", "en": "Open, then fully close the output tray." },
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Contrôlez le disque d'encodeur d'avance (roue codeuse sur le côté de l'axe d'avance) : un peu d'encre ou de poussière suffit à provoquer 6000. Vérifiez ensuite l'engrenage et le moteur d'avance.",
+      "en": "Check the feed encoder disc (encoder wheel beside the feed shaft): a little ink or dust is enough to cause 6000. Then check the gears and the feed motor."
+    },
+    "actions": [
+      { "type": "guide", "target": "paper_jam" },
+      { "type": "guide", "target": "roller_cleaning" }
+    ]
+  },
+  "canon.code.B200": {
+    "title": { "fr": "Canon B200 : erreur de tension de la tête", "en": "Canon B200: printhead voltage error" },
+    "cause": {
+      "fr": "La carte a mesuré une tension anormale vers la tête : tête en court-circuit, souvent après un débordement d'encre ou une impression à sec.",
+      "en": "The board measured an abnormal voltage to the head: shorted head, often after an ink overflow or printing dry."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Si le code revient, un retour atelier est en général nécessaire : tête, et souvent carte.", "en": "If the code comes back, a repair centre is usually needed: head, and often the board." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "N'installez pas une tête neuve sans contrôler la carte : une carte défectueuse peut détruire la tête neuve, et une tête en court-circuit la carte. Recherchez des traces d'encre sur les contacts et la nappe.",
+      "en": "Do not fit a new head without checking the board: a faulty board can destroy the new head, and a shorted head the board. Look for ink traces on the contacts and the cable."
+    },
+    "actions": [
+      { "type": "backup" }
+    ]
+  },
+  "canon.code.5B00": {
+    "title": { "fr": "Canon {code} : absorbeur d'encre plein", "en": "Canon {code}: ink absorber full" },
+    "cause": {
+      "fr": "Le compteur d'encre usagée a atteint sa limite. L'imprimante est bloquée jusqu'au remplacement des absorbeurs et à la remise à zéro du compteur.",
+      "en": "The waste-ink counter has reached its limit. The printer is blocked until the absorbers are replaced and the counter is reset."
+    },
+    "solutions": [
+      { "fr": "Faites remplacer les absorbeurs d'encre.", "en": "Have the ink absorbers replaced." },
+      { "fr": "Ne remettez pas le compteur à zéro sans remplacer les absorbeurs : l'encre déborderait dans la machine.", "en": "Do not reset the counter without replacing the absorbers: the ink would overflow inside the machine." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Code de service : le compteur est en EEPROM. Procédure : sauvegarde de la mémoire, remplacement des absorbeurs (ou réservoir externe), remise à zéro du compteur en mode service Canon. PrintCare lit et sauvegarde la mémoire des modèles Canon pris en charge.",
+      "en": "Service code: the counter lives in EEPROM. Procedure: back the memory up, replace the absorbers (or fit an external tank), reset the counter in Canon service mode. PrintCare reads and backs up the memory of the supported Canon models."
+    },
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" },
+      { "type": "backup" }
+    ]
+  },
+  "canon.code.5B01": {
+    "title": { "fr": "Canon {code} : absorbeur d'encre plein", "en": "Canon {code}: ink absorber full" },
+    "cause": {
+      "fr": "Le compteur d'encre usagée a atteint sa limite. L'imprimante est bloquée jusqu'au remplacement des absorbeurs et à la remise à zéro du compteur.",
+      "en": "The waste-ink counter has reached its limit. The printer is blocked until the absorbers are replaced and the counter is reset."
+    },
+    "solutions": [
+      { "fr": "Faites remplacer les absorbeurs d'encre.", "en": "Have the ink absorbers replaced." },
+      { "fr": "Ne remettez pas le compteur à zéro sans remplacer les absorbeurs : l'encre déborderait dans la machine.", "en": "Do not reset the counter without replacing the absorbers: the ink would overflow inside the machine." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Code de service : le compteur est en EEPROM. Procédure : sauvegarde de la mémoire, remplacement des absorbeurs (ou réservoir externe), remise à zéro du compteur en mode service Canon. PrintCare lit et sauvegarde la mémoire des modèles Canon pris en charge.",
+      "en": "Service code: the counter lives in EEPROM. Procedure: back the memory up, replace the absorbers (or fit an external tank), reset the counter in Canon service mode. PrintCare reads and backs up the memory of the supported Canon models."
+    },
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" },
+      { "type": "backup" }
+    ]
+  },
+  "brother.code.46": {
+    "title": { "fr": "Brother erreur 46 : absorbeur d'encre plein", "en": "Brother error 46: ink absorber full" },
+    "cause": {
+      "fr": "Le compteur de l'absorbeur d'encre a atteint sa limite (« Machine Error 46 », « Impression impossible 46 »). L'imprimante refuse d'imprimer.",
+      "en": "The ink absorber counter has reached its limit (\"Machine Error 46\", \"Unable to Print 46\"). The printer refuses to print."
+    },
+    "solutions": [
+      { "fr": "Faites remplacer l'absorbeur d'encre.", "en": "Have the ink absorber replaced." },
+      { "fr": "Ne remettez pas le compteur à zéro sans remplacer les absorbeurs : l'encre déborderait dans la machine.", "en": "Do not reset the counter without replacing the absorbers: the ink would overflow inside the machine." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Compteur en mémoire de la machine. Sauvegarde, remplacement de l'absorbeur (ou du bloc de purge sur certains modèles), puis remise à zéro par le mode maintenance Brother (code de fonction propre au modèle, voir le manuel de service).",
+      "en": "Counter in the machine's memory. Back up, replace the absorber (or the flushing box on some models), then reset through Brother maintenance mode (function code specific to the model, see the service manual)."
+    },
+    "actions": [
+      { "type": "page", "target": "read" },
+      { "type": "guide", "target": "waste_pads" },
+      { "type": "backup" }
+    ]
+  },
+  "brother.code.50": {
+    "title": { "fr": "Brother erreur 50 : chariot bloqué", "en": "Brother error 50: carriage blocked" },
+    "cause": {
+      "fr": "Le chariot de la tête ne peut pas se déplacer ou revenir en position (« Unable to Init 50 ») : papier ou objet coincé, bande d'encodeur sale.",
+      "en": "The head carriage cannot move or return home (\"Unable to Init 50\"): paper or object stuck, dirty encoder strip."
+    },
+    "solutions": [
+      { "fr": "Ouvrez le capot du scanner et retirez tout papier ou objet.", "en": "Open the scanner cover and remove any paper or object." },
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Vérifiez la course du chariot à la main, la bande d'encodeur, la courroie et le moteur du chariot ; un petit morceau de papier sous le chariot est la cause la plus fréquente.",
+      "en": "Check the carriage travel by hand, the encoder strip, the belt and the carriage motor; a small piece of paper under the carriage is the most common cause."
+    },
+    "actions": [
+      { "type": "guide", "target": "paper_jam" }
+    ]
+  },
+  "hp.code.10": {
+    "title": { "fr": "HP 10.xx : erreur de mémoire du consommable", "en": "HP 10.xx: supply memory error" },
+    "cause": {
+      "fr": "La puce d'une cartouche n'est pas lue ou n'est pas reconnue.",
+      "en": "A cartridge chip is not read or not recognised."
+    },
+    "solutions": [
+      { "fr": "Retirez la cartouche puis réinstallez-la.", "en": "Take the cartridge out, then fit it again." },
+      { "fr": "Essuyez les contacts de la puce avec un chiffon sec.", "en": "Wipe the chip contacts with a dry cloth." },
+      { "fr": "Essayez une autre cartouche.", "en": "Try another cartridge." }
+    ],
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "toner_drum" },
+      { "type": "guide", "target": "compatible_cartridges" }
+    ]
+  },
+  "hp.code.13": {
+    "title": { "fr": "HP 13.xx : bourrage papier", "en": "HP 13.xx: paper jam" },
+    "cause": {
+      "fr": "Une feuille est coincée : {detail}",
+      "en": "A sheet is stuck: {detail}"
+    },
+    "solutions": [
+      { "fr": "Retirez la feuille dans le sens de sa sortie, capots ouverts.", "en": "Pull the sheet out in its travel direction, covers open." }
+    ],
+    "severity": "caution",
+    "technician": {
+      "fr": "Les chiffres suivants donnent l'emplacement (bac, four, recto-verso, sortie). Un bourrage répété au même endroit : rouleaux usés (kit de maintenance) ou capteur bloqué.",
+      "en": "The following digits give the place (tray, fuser, duplex, output). A jam repeated in the same place: worn rollers (maintenance kit) or a stuck sensor."
+    },
+    "actions": [
+      { "type": "guide", "target": "paper_jam" },
+      { "type": "guide", "target": "roller_cleaning" }
+    ]
+  },
+  "hp.code.49": {
+    "title": { "fr": "HP 49.xx : erreur de firmware", "en": "HP 49.xx: firmware error" },
+    "cause": {
+      "fr": "Erreur critique du firmware, souvent déclenchée par un travail d'impression corrompu ou un problème réseau.",
+      "en": "Critical firmware error, often triggered by a corrupt print job or a network problem."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Supprimez les travaux en attente sur les ordinateurs.", "en": "Delete the pending jobs on the computers." },
+      { "fr": "Mettez à jour le firmware avec l'outil officiel HP.", "en": "Update the firmware with HP's official tool." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Isolez : câble réseau débranché, redémarrez. Si l'erreur disparaît, cherchez le travail ou l'appareil réseau en cause. Si elle persiste hors réseau : réinstallez le firmware, puis suspectez la carte de formatage.",
+      "en": "Isolate: network cable unplugged, restart. If the error goes away, look for the job or network device at fault. If it stays off the network: reinstall the firmware, then suspect the formatter board."
+    },
+    "actions": [
+      { "type": "backup" }
+    ]
+  },
+  "hp.code.50": {
+    "title": { "fr": "HP 50.x : erreur du four", "en": "HP 50.x: fuser error" },
+    "cause": {
+      "fr": "L'unité de fusion n'atteint pas ou dépasse sa température.",
+      "en": "The fuser does not reach or exceeds its temperature."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Laissez refroidir 30 minutes avant d'ouvrir.", "en": "Let it cool for 30 minutes before opening." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "50.1 température basse, 50.2 préchauffage trop long, 50.3 température haute, 50.4 circuit de commande (souvent l'alimentation secteur : onduleur, rallonge, tension). Vérifiez la tension du four (220 V ou 110 V), puis remplacez l'unité de fusion.",
+      "en": "50.1 low temperature, 50.2 warm-up too long, 50.3 high temperature, 50.4 drive circuit (often the mains supply: UPS, extension lead, voltage). Check the fuser voltage (220 V or 110 V), then replace the fuser unit."
+    },
+    "actions": [
+      { "type": "backup" }
+    ]
+  },
+  "hp.code.51": {
+    "title": { "fr": "HP 51.xx : erreur du laser", "en": "HP 51.xx: laser error" },
+    "cause": {
+      "fr": "Le faisceau laser n'est pas détecté.",
+      "en": "The laser beam is not detected."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Si le code revient, notez-le avec ce qui l'a précédé : il oriente la réparation.", "en": "If the code comes back, note it with what came before: it guides the repair." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Unité laser/scanner ou sa connexion, parfois après un choc ou une forte chaleur. Contrôlez le connecteur de l'unité laser ; sinon, remplacement de l'unité.",
+      "en": "Laser/scanner unit or its connection, sometimes after a shock or strong heat. Check the laser unit connector; otherwise, replace the unit."
+    }
+  },
+  "hp.code.52": {
+    "title": { "fr": "HP 52.xx : erreur du scanner laser", "en": "HP 52.xx: laser scanner error" },
+    "cause": {
+      "fr": "Le moteur du miroir de l'unité laser ne tourne pas à la bonne vitesse.",
+      "en": "The mirror motor of the laser unit does not spin at the right speed."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Si le code revient, notez-le avec ce qui l'a précédé : il oriente la réparation.", "en": "If the code comes back, note it with what came before: it guides the repair." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Moteur du miroir polygonal défaillant : remplacement de l'unité laser.",
+      "en": "Failing polygon mirror motor: replace the laser unit."
+    }
+  },
+  "hp.code.79": {
+    "title": { "fr": "HP 79.xx : erreur de service critique", "en": "HP 79.xx: critical service error" },
+    "cause": {
+      "fr": "Erreur matérielle ou de firmware critique : travail corrompu, mémoire, accessoire ou carte de formatage.",
+      "en": "Critical hardware or firmware error: corrupt job, memory, accessory or formatter board."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Supprimez les travaux en attente et redémarrez hors réseau.", "en": "Delete the pending jobs and restart off the network." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Démarrez sans accessoires (mémoire additionnelle, cartes) et hors réseau ; réinstallez le firmware ; si 79 persiste, carte de formatage.",
+      "en": "Start without accessories (extra memory, cards) and off the network; reinstall the firmware; if 79 persists, formatter board."
+    },
+    "actions": [
+      { "type": "backup" }
+    ]
+  },
+  "kyocera.code.C6000": {
+    "title": { "fr": "Kyocera C6000 : erreur de chauffe du four", "en": "Kyocera C6000: fuser heating error" },
+    "cause": {
+      "fr": "Le four n'atteint pas sa température à temps.",
+      "en": "The fuser does not reach its temperature in time."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Laissez refroidir 30 minutes avant d'ouvrir.", "en": "Let it cool for 30 minutes before opening." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Lampe ou résistance du four coupée, thermostat ouvert, thermistance. Après la réparation, le code reste parfois verrouillé et doit être effacé en mode maintenance (procédure du manuel de service du modèle).",
+      "en": "Broken fuser lamp or heater, open thermostat, thermistor. After the repair the code sometimes stays latched and must be cleared in maintenance mode (procedure in the model's service manual)."
+    },
+    "actions": [
+      { "type": "backup" }
+    ]
+  },
+  "kyocera.code.C7990": {
+    "title": { "fr": "Kyocera C7990 : bac de toner usagé plein", "en": "Kyocera C7990: waste toner box full" },
+    "cause": {
+      "fr": "Le capteur du bac de toner usagé signale qu'il est plein.",
+      "en": "The waste toner box sensor reports it is full."
+    },
+    "solutions": [
+      { "fr": "Remplacez le bac de toner usagé.", "en": "Replace the waste toner box." },
+      { "fr": "Si le bac est neuf, vérifiez qu'il est bien en place.", "en": "If the box is new, check it is seated properly." }
+    ],
+    "severity": "caution",
+    "technician": {
+      "fr": "Bac neuf et code persistant : capteur de détection du bac encrassé ou défectueux.",
+      "en": "New box and the code persists: the box detection sensor is dirty or faulty."
+    },
+    "actions": [
+      { "type": "guide", "target": "toner_drum" }
+    ]
+  },
+  "kyocera.code.C2000": {
+    "title": { "fr": "Kyocera C2000 : erreur du moteur principal", "en": "Kyocera C2000: main motor error" },
+    "cause": {
+      "fr": "Le moteur principal ne tourne pas normalement.",
+      "en": "The main motor does not turn normally."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Si le code revient, notez-le avec ce qui l'a précédé : il oriente la réparation.", "en": "If the code comes back, note it with what came before: it guides the repair." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Entraînement bloqué (développeur, tambour, engrenages) ou moteur et sa carte. Retirez le développeur et le tambour pour vérifier qu'ils tournent librement.",
+      "en": "Blocked drive (developer, drum, gears) or the motor and its board. Remove the developer and the drum to check they turn freely."
+    }
+  },
+  "kyocera.code.C3100": {
+    "title": { "fr": "Kyocera C3100 : erreur du chariot du scanner", "en": "Kyocera C3100: scanner carriage error" },
+    "cause": {
+      "fr": "Le chariot du scanner ne revient pas en position de départ.",
+      "en": "The scanner carriage does not return to its home position."
+    },
+    "solutions": [
+      { "fr": "Vérifiez que le verrou de transport du scanner est ouvert.", "en": "Check that the scanner transport lock is open." },
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Verrou de transport fermé (cause n°1 après une installation), câble, courroie ou moteur du scanner, capteur de position.",
+      "en": "Transport lock closed (cause no. 1 after an install), scanner cable, belt or motor, home sensor."
+    }
+  },
+  "kyocera.code.C4000": {
+    "title": { "fr": "Kyocera C4000 : erreur du moteur du polygone", "en": "Kyocera C4000: polygon motor error" },
+    "cause": {
+      "fr": "Le moteur du miroir de l'unité laser ne tourne pas à la bonne vitesse.",
+      "en": "The laser unit's mirror motor does not spin at the right speed."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Si le code revient, notez-le avec ce qui l'a précédé : il oriente la réparation.", "en": "If the code comes back, note it with what came before: it guides the repair." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Unité laser à remplacer, ou son câble.",
+      "en": "Laser unit to replace, or its cable."
+    }
+  },
+  "lexmark.code.200": {
+    "title": { "fr": "Lexmark 200.xx : bourrage papier", "en": "Lexmark 200.xx: paper jam" },
+    "cause": {
+      "fr": "Une feuille est coincée : {detail}",
+      "en": "A sheet is stuck: {detail}"
+    },
+    "solutions": [
+      { "fr": "Retirez la feuille dans le sens de sa sortie.", "en": "Pull the sheet out in its travel direction." }
+    ],
+    "severity": "caution",
+    "technician": {
+      "fr": "La série 2xx donne la zone du bourrage (200 entrée, 201 sous l'unité de fusion, 202 sortie…). Un bourrage répété : rouleaux d'entraînement usés.",
+      "en": "The 2xx series gives the jam area (200 input, 201 under the fuser, 202 exit…). A repeated jam: worn pick rollers."
+    },
+    "actions": [
+      { "type": "guide", "target": "paper_jam" },
+      { "type": "guide", "target": "roller_cleaning" }
+    ]
+  },
+  "lexmark.code.31": {
+    "title": { "fr": "Lexmark 31.xx : cartouche manquante ou défectueuse", "en": "Lexmark 31.xx: missing or faulty cartridge" },
+    "cause": {
+      "fr": "Une cartouche ou l'unité d'imagerie est absente, mal installée ou non reconnue.",
+      "en": "A cartridge or the imaging unit is missing, badly fitted or not recognised."
+    },
+    "solutions": [
+      { "fr": "Retirez puis réinstallez la cartouche et l'unité d'imagerie.", "en": "Take out and refit the cartridge and the imaging unit." },
+      { "fr": "Retirez les emballages de protection d'une cartouche neuve.", "en": "Remove the packing material of a new cartridge." }
+    ],
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "toner_drum" }
+    ]
+  },
+  "lexmark.code.84": {
+    "title": { "fr": "Lexmark 84.xx : unité d'imagerie en fin de vie", "en": "Lexmark 84.xx: imaging unit near end of life" },
+    "cause": {
+      "fr": "L'unité d'imagerie arrive en fin de vie.",
+      "en": "The imaging unit is reaching its end of life."
+    },
+    "solutions": [
+      { "fr": "Prévoyez une unité d'imagerie de rechange.", "en": "Plan a replacement imaging unit." }
+    ],
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "toner_drum" }
+    ]
+  },
+  "lexmark.code.88": {
+    "title": { "fr": "Lexmark 88.xx : cartouche presque vide", "en": "Lexmark 88.xx: cartridge low" },
+    "cause": {
+      "fr": "Le toner d'une cartouche arrive à sa fin.",
+      "en": "A cartridge's toner is running out."
+    },
+    "solutions": [
+      { "fr": "Prévoyez une cartouche de rechange.", "en": "Plan a replacement cartridge." }
+    ],
+    "severity": "caution",
+    "actions": [
+      { "type": "guide", "target": "toner_drum" }
+    ]
+  },
+  "lexmark.code.900": {
+    "title": { "fr": "Lexmark 900.xx : erreur du logiciel système", "en": "Lexmark 900.xx: system software error" },
+    "cause": {
+      "fr": "Le firmware de l'imprimante s'est arrêté sur une erreur, souvent à cause d'un travail d'impression.",
+      "en": "The printer firmware stopped on an error, often because of a print job."
+    },
+    "solutions": [
+      { "fr": "Éteignez l'imprimante, débranchez-la une minute, puis rallumez-la.", "en": "Switch the printer off, unplug it for a minute, then switch it back on." },
+      { "fr": "Supprimez les travaux en attente sur les ordinateurs.", "en": "Delete the pending jobs on the computers." },
+      { "fr": "Mettez à jour le firmware avec l'outil officiel Lexmark.", "en": "Update the firmware with Lexmark's official tool." }
+    ],
+    "severity": "danger",
+    "technician": {
+      "fr": "Isolez en débranchant le réseau. Si l'erreur persiste hors réseau : réinstallez le firmware, puis suspectez la carte contrôleur.",
+      "en": "Isolate by unplugging the network. If the error persists off the network: reinstall the firmware, then suspect the controller board."
+    },
+    "actions": [
+      { "type": "backup" }
+    ]
   }
 }

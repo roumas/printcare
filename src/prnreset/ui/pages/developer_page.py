@@ -6,7 +6,7 @@
 Shown only in developer mode. It never writes anything on its own and
 gives no extra right: live mode still has to be armed by the technician.
 
-* **Échanges**: the frames exchanged with the simulated printer, in hex
+* **Échanges**: the frames exchanged with the printers (real or simulated), in hex
   and ASCII, and the application's log messages.
 * **Simulateur**: an Epson printer that exists only in memory, to try the
   whole path (detection, counters, backup, reset, restore) on a desk.
@@ -43,8 +43,8 @@ from prnreset.core.simulator import (
     INITIAL_CELLS,
     reset_simulated_memory,
     simulated_device,
-    traffic,
 )
+from prnreset.core.traffic import clear_traffic, traffic
 from prnreset.version import __version__
 
 if TYPE_CHECKING:
@@ -102,7 +102,7 @@ class DeveloperPage(QWidget):
     def __init__(self, main_window: MainWindow) -> None:
         super().__init__()
         self.main_window = main_window
-        self._shown = -1
+        self._shown: object = None
         log_buffer()
 
         outer = QVBoxLayout(self)
@@ -115,6 +115,10 @@ class DeveloperPage(QWidget):
         subtitle.setObjectName("pageSubtitle")
         subtitle.setWordWrap(True)
         outer.addWidget(subtitle)
+        self.active_label = QLabel("")
+        self.active_label.setObjectName("guideInfo")
+        self.active_label.setWordWrap(True)
+        outer.addWidget(self.active_label)
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("devTabs")
@@ -153,17 +157,31 @@ class DeveloperPage(QWidget):
     def refresh_traffic(self) -> None:
         entries = traffic()
         records = list(log_buffer().records)
-        signature = len(entries) * 100_000 + len(records)
+        self._show_active_printer()
+        last = entries[-1] if entries else None
+        signature = (
+            len(entries),
+            len(records),
+            last.when if last else 0.0,
+            len(last.received) if last else 0,
+        )
         if signature == self._shown:
             return
         self._shown = signature
         blocks = []
         for entry in entries[-120:]:
             stamp = time.strftime("%H:%M:%S", time.localtime(entry.when))
-            blocks.append(
-                f"{stamp}  {entry.model}  « {entry.command} »  →\n{hexdump(entry.sent)}\n"
-                f"          ←\n{hexdump(entry.received)}"
-            )
+            header = f"{stamp}  {entry.printer}"
+            if entry.sent:
+                header += f"  « {entry.command} »"
+            parts = [header]
+            if entry.sent:
+                parts.append(f"          →\n{hexdump(entry.sent)}")
+            if entry.received:
+                parts.append(f"          ←\n{hexdump(entry.received)}")
+            else:
+                parts.append(f"          ← {i18n.t('dev.no_answer')}")
+            blocks.append("\n".join(parts))
         self.traffic_view.setPlainText(
             "\n\n".join(blocks) if blocks else i18n.t("dev.traffic_empty")
         )
@@ -174,12 +192,24 @@ class DeveloperPage(QWidget):
                 bar.setValue(bar.maximum())
 
     def _clear_traffic(self) -> None:
-        from prnreset.core import simulator
-
-        simulator._TRAFFIC.clear()
+        clear_traffic()
         log_buffer().records.clear()
-        self._shown = -1
+        self._shown = None
         self.refresh_traffic()
+
+    def _show_active_printer(self) -> None:
+        session = getattr(self.main_window, "current_session", None)
+        if session is None:
+            text = i18n.t("dev.active_none")
+        else:
+            device = session.device
+            text = i18n.t(
+                "dev.active",
+                printer=device.description or device.device_key,
+                model=session.manifest.display_name,
+                key=device.device_key,
+            )
+        self.active_label.setText(text)
 
     # ---------------------------------------------------------- simulator
 
@@ -232,7 +262,7 @@ class DeveloperPage(QWidget):
 
     def reset_simulator(self) -> None:
         reset_simulated_memory()
-        self._shown = -1
+        self._shown = None
         self.sim_status.setText(i18n.t("dev.sim.reset_done"))
 
     # -------------------------------------------------------- environment
@@ -278,7 +308,7 @@ class DeveloperPage(QWidget):
     # -------------------------------------------------------------- shown
 
     def showEvent(self, event: QShowEvent) -> None:
-        self._shown = -1
+        self._shown = None
         self.refresh_traffic()
         self._timer.start()
         super().showEvent(event)
